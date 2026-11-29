@@ -22,6 +22,7 @@ test('original /app.html deep link still opens the same app',()=>{
 
 test('existing login gate is preserved for the application',()=>{
  assert.match(appSource,/function AuthGate\(\)/);
- assert.match(appSource,/accountAPI\('me'\)/);
+ assert.match(appSource,/accountAPI\('logout',\{\}\)\.then/);
+ assert.doesNotMatch(appSource,/accountAPI\('me'\)\.then/);
  assert.match(appSource,/if\(!account\)return <Login onContinue=\{onContinue\}\/>/);
 });
