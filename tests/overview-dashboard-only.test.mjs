@@ -4,7 +4,8 @@ import {readFileSync} from 'node:fs';
 const main=readFileSync(new URL('../src/main.jsx',import.meta.url),'utf8');
 test('Overview retains the five-section status board and detail links',()=>{
  assert.match(main,/page==='overview'&&<section className="abacus-exec-overview"/);
- assert.match(main,/page==='overview'&&<section className="dashboard-quicklinks"/);
+ assert.doesNotMatch(main,/className="dashboard-quicklinks"/);
+ assert.match(main,/className="pdf-saved-link" onClick=\{\(\)=>setPage\('exceptions'\)\}>Exceptions/);
  assert.match(main,/page==='overview'&&!hasReconciliationResults&&folderConnection==='ready'&&<section/);
 });
 test('GL details and account sections stay on detail pages',()=>{
