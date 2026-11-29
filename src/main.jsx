@@ -636,13 +636,13 @@ async function migrateInitialSettings(account){
 }
 function AuthGate(){
  const [account,setAccount]=useState(null),[loading,setLoading]=useState(true),[error,setError]=useState('');
- useEffect(()=>{let live=true;accountAPI('me').then(({user})=>{if(live)setAccount(user);}).catch(()=>{}).finally(()=>{if(live)setLoading(false);});return()=>{live=false;};},[]);
+ useEffect(()=>{let live=true;accountAPI('logout',{}).then(()=>{if(live)setLoading(false);}).catch(()=>{if(live)setError('Unable to end the previous session. Reload to retry.');});return()=>{live=false;};},[]);
  async function onContinue(user,firstAccount){
   if(firstAccount){try{await migrateInitialSettings(user);}catch(e){console.warn('Existing local preference migration was unavailable:',e);}}
   setAccount(user);
  }
  async function onLogout(){setError('');try{await accountAPI('logout',{});setAccount(null);}catch(e){setError(e.message);}}
- if(loading)return <div className="abacus-login"><p>Loading ABACUS…</p></div>;
+ if(loading)return <div className="abacus-login"><p role="status">{error||"Preparing secure login…"}</p>{error&&<button onClick={()=>window.location.reload()}>Retry</button>}</div>;
  if(!account)return <Login onContinue={onContinue}/>;
  return <>{error&&<div role="alert" className="error">{error}</div>}<App key={account.id} account={account} onLogout={onLogout} onPasswordChanged={()=>setAccount(null)}/></>;
 }
