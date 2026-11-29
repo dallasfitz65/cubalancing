@@ -6,7 +6,7 @@ export default function CreditCards({files,report,onReport,aiEnabled}){
  const {card_balances:b,card_transactions:t,card_settlement:s,card_gl:g}=files;
  useEffect(()=>{let active=true;setError('');if(!b||!t||!s||!g)return()=>{active=false;};(async()=>{try{const pairs=await Promise.all(Object.entries({balances:b,transactions:t,settlement:s,gl:g}).map(async([k,f])=>{if(f.size>10485760)throw Error('File exceeds 10 MB');return [k,parseCardFile(k,await f.text())];}));if(active)onReport({...reconcileCards(Object.fromEntries(pairs)),synthetic:[b,t,s,g].some(f=>f.name.startsWith('synthetic_'))});}catch(e){if(active){onReport(null);setError(e.message);}}})();return()=>{active=false;};},[b,t,s,g]);
  const ready=[b,t,s,g].every(Boolean);
- return <section className="folder-settings" aria-label="Credit Card Balancing"><h2>Credit Card Balancing</h2>
+ return <section className="folder-settings" aria-label="Credit Card Balancing">
  <p role="status">{report?'Credit card balancing completed automatically.':ready&&!error?'Credit card reports detected. Checking balancing…':error?'Credit card balancing could not complete.':'Waiting for credit card reports in the saved input folder. Review Folder Configuration in Settings if reports are missing.'}</p>
  <p>Required source files: {Object.entries(CARD_FILES).map(([k,name])=>name+': '+(files['card_'+k]?.name||'Missing')).join(' · ')}</p>
  <details><summary>Source information</summary><p>Normalized daily CSV controls. Native processor formats and independent bank settlement verification are not yet validated. Files stay on this device.</p></details>
