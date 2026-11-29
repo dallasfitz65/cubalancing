@@ -10,6 +10,15 @@ test('IndexedDB settings table is configuration-only with explicit scoped entrie
 test('production ABACUS requires login rather than relying on a portal query flag',()=>{
  const code=readFileSync(new URL('main.jsx',source),'utf8');
  assert.match(code,/if\(!account\)return <Login onContinue=/);
- assert.match(code,/accountAPI\('me'\)/);
+ assert.match(code,/accountAPI\('logout',\{\}\)\.then/);
+ assert.doesNotMatch(code,/accountAPI\('me'\)\.then/);
  assert.doesNotMatch(code,/LOGIN_ENABLED|GUEST_ACCOUNT|return <App account=\{GUEST_ACCOUNT\}/);
+});
+
+test('new sessions use nonpersistent cookies and expire after eight hours',()=>{
+ const auth=readFileSync(new URL('../netlify/functions/auth.mjs',import.meta.url),'utf8');
+ assert.match(auth,/cookie\(token\)/);
+ assert.match(auth,/maxAge===0/);
+ assert.match(auth,/8 hours/);
+ assert.match(auth,/op==='logout'&&!actor/);
 });

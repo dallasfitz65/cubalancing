@@ -2,11 +2,11 @@ import {getDatabase} from '@netlify/database';
 import {createHash,randomBytes,scrypt as scryptCallback,timingSafeEqual} from 'node:crypto';
 import {promisify} from 'node:util';
 import {insertActivity,insertActivityStandalone} from './activity-writer.mjs';
-const scrypt=promisify(scryptCallback), COOKIE='__Host-abacus_session', HOURS=12;
+const scrypt=promisify(scryptCallback), COOKIE='__Host-abacus_session';
 const reply=(obj,status=200,headers={})=>Response.json(obj,{status,headers:{'Cache-Control':'no-store',...headers}});
 const hash=s=>createHash('sha256').update(s).digest('hex');
 const secureEqual=(a,b)=>{const aa=Buffer.from(String(a||'')),bb=Buffer.from(String(b||''));return aa.length===bb.length&&timingSafeEqual(aa,bb);};
-const cookie=(value,maxAge)=>`${COOKIE}=${value}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${maxAge}`;
+const cookie=(value,maxAge)=>`${COOKIE}=${value}; Path=/; Secure; HttpOnly; SameSite=Strict${maxAge===0?'; Max-Age=0':''}`;
 function tokenFrom(req){const parts=(req.headers.get('cookie')||'').split(';').map(x=>x.trim());const kv=parts.find(x=>x.startsWith(COOKIE+'='));return kv?.slice(COOKIE.length+1)||'';}
 async function encodePassword(password){const salt=randomBytes(16).toString('hex');const digest=await scrypt(password,salt,64);return 'scrypt:'+salt+':'+digest.toString('hex');}
 // Perform the same password derivation even when the username is absent.
@@ -19,7 +19,7 @@ async function readBody(req){if(req.headers.get('content-type')?.split(';')[0]!=
 async function currentUser(client,req){const token=tokenFrom(req);if(!/^[a-f0-9]{64}$/.test(token))return null;const {rows}=await client.query(`SELECT u.id,u.username,u.role,u.active FROM abacus_sessions s JOIN abacus_users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.active=true AND u.deleted_at IS NULL`,[hash(token)]);return rows[0]||null;}
 const isOwnerId=id=>Boolean(process.env.ABACUS_PLATFORM_OWNER_USER_ID)&&String(id)===String(process.env.ABACUS_PLATFORM_OWNER_USER_ID);
 function publicUser(user){return {id:String(user.id),username:user.username,role:user.role,isPlatformOwner:Boolean(process.env.ABACUS_PLATFORM_OWNER_USER_ID&&String(user.id)===process.env.ABACUS_PLATFORM_OWNER_USER_ID&&user.role==='admin')};}
-async function startSession(client,user,inTransaction=false){const token=randomBytes(32).toString('hex');await client.query('INSERT INTO abacus_sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval \'12 hours\')',[hash(token),user.id]);if(inTransaction){await client.query("SELECT set_config('abacus.user_id',$1,true)",[String(user.id)]);await insertActivity(client,user.id,'login');}else await insertActivityStandalone(client,user.id,'login');return reply({user:publicUser(user)},200,{'Set-Cookie':cookie(token,HOURS*3600)});}
+async function startSession(client,user,inTransaction=false){const token=randomBytes(32).toString('hex');await client.query('INSERT INTO abacus_sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval \'8 hours\')',[hash(token),user.id]);if(inTransaction){await client.query("SELECT set_config('abacus.user_id',$1,true)",[String(user.id)]);await insertActivity(client,user.id,'login');}else await insertActivityStandalone(client,user.id,'login');return reply({user:publicUser(user)},200,{'Set-Cookie':cookie(token)});}
 export async function createHandler(req,{database=getDatabase,setupToken=process.env.ABACUS_SETUP_TOKEN}={}){
  let client;
  try{
@@ -90,6 +90,7 @@ export async function createHandler(req,{database=getDatabase,setupToken=process
 
   }
   const actor=await currentUser(client,req);
+  if(op==='logout'&&!actor)return reply({ok:true},200,{'Set-Cookie':cookie('',0)});
   if(!actor)return reply({error:'Not signed in'},401);
   if(op==='logout'){const token=tokenFrom(req);await client.query('DELETE FROM abacus_sessions WHERE token_hash=$1',[hash(token)]);await insertActivityStandalone(client,actor.id,'logout');return reply({ok:true},200,{'Set-Cookie':cookie('',0)});}
   if(op==='change-password'){
