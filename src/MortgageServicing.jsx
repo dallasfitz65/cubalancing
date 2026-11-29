@@ -6,7 +6,7 @@ export default function MortgageServicing({files,report,onReport,aiEnabled}){
  const {mortgage_balances:b,mortgage_activity:a,mortgage_remittance:r,mortgage_gl:g}=files;
  const ready=[b,a,r,g].every(Boolean);
  useEffect(()=>{let active=true;setError('');setAnswer('');onReport(null);if(!b||!a||!r||!g)return()=>{active=false;};(async()=>{try{const pairs=await Promise.all(Object.entries({balances:b,activity:a,remittance:r,gl:g}).map(async([k,f])=>{if(f.size>10485760)throw Error('File exceeds 10 MB');return [k,parseMortgageFile(k,await f.text())];}));if(active)onReport(reconcileMortgages(Object.fromEntries(pairs)));}catch(e){if(active){onReport(null);setError(e.message);}}})();return()=>{active=false;};},[b,a,r,g]);
- return <section className="folder-settings" aria-label="Mortgage Servicing Balancing"><h2>Mortgage Servicing Balancing</h2>
+ return <section className="folder-settings" aria-label="Mortgage Servicing Balancing">
  <p role="status">{report?'Mortgage servicing balancing completed automatically.':error?'Balancing could not complete.':ready?'Reports detected. Checking balancing…':'Waiting for mortgage servicing reports in the saved input folder.'}</p>
  <details><summary>Source information</summary><p>Owned mortgage portfolios — normalized demonstration controls. Escrow is retained separately from principal and interest remittances. Native servicer formats, contractual allocations and independent cash confirmation require validation.</p><ul>{Object.entries(MORTGAGE_FILES).map(([k,name])=><li key={k}>{name}: {files['mortgage_'+k]?.name||'Missing'}</li>)}</ul></details>
  {error&&<p className="error" role="alert">{error}</p>}

@@ -6,7 +6,7 @@ export default function LoanParticipations({files,report,onReport,aiEnabled}){
  const {participation_balances:b,participation_activity:a,participation_remittance:r,participation_gl:g}=files;
  const ready=[b,a,r,g].every(Boolean);
  useEffect(()=>{let active=true;setError('');setAnswer('');if(!b||!a||!r||!g)return()=>{active=false;};(async()=>{try{const pairs=await Promise.all(Object.entries({balances:b,activity:a,remittance:r,gl:g}).map(async([k,f])=>{if(f.size>10485760)throw Error('File exceeds 10 MB');return [k,parseParticipationFile(k,await f.text())];}));if(active)onReport(reconcileParticipations(Object.fromEntries(pairs)));}catch(e){if(active){onReport(null);setError(e.message);}}})();return()=>{active=false;};},[b,a,r,g]);
- return <section className="folder-settings" aria-label="Loan Participation Balancing"><h2>Loan Participation Balancing</h2>
+ return <section className="folder-settings" aria-label="Loan Participation Balancing">
  <p role="status">{report?'Loan participation balancing completed automatically.':error?'Balancing could not complete.':ready?'Reports detected. Checking balancing…':'Waiting for participation reports in the saved input folder.'}</p>
  <details><summary>Source information</summary><p>Purchased participations — normalized demonstration controls. Servicer-specific formats, contractual allocations and independent cash confirmation require validation.</p><ul>{Object.entries(PARTICIPATION_FILES).map(([k,name])=><li key={k}>{name}: {files['participation_'+k]?.name||'Missing'}</li>)}</ul></details>
  {error&&<p className="error" role="alert">{error}</p>}
