@@ -67,7 +67,8 @@ test('bootstrap releases failed transaction only after ROLLBACK',async()=>{
  assert.ok(calls.indexOf('ROLLBACK')<calls.indexOf('RELEASE'));
 });
 
-test('concurrent duplicate tenant charter returns conflict not server error',async()=>{
+test('concurrent duplicate tenant charter returns conflict not server error',async(t)=>{
+ const prior=process.env.ABACUS_PLATFORM_OWNER_USER_ID;process.env.ABACUS_PLATFORM_OWNER_USER_ID='1';t.after(()=>{if(prior===undefined)delete process.env.ABACUS_PLATFORM_OWNER_USER_ID;else process.env.ABACUS_PLATFORM_OWNER_USER_ID=prior;});
  const client={release(){},query:async sql=>{
   if(sql.startsWith('SELECT u.id,u.username,u.role'))return {rows:[{id:1,username:'admin',role:'admin'}]};
   if(sql.startsWith('INSERT INTO abacus_credit_unions'))throw Object.assign(new Error('duplicate'),{code:'23505'});
