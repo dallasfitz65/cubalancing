@@ -585,3 +585,20 @@ aside nav .nav-files .file .file-status{font-size:12px}
 .abacus-support-confirm input{margin-top:3px}
 .abacus-support-success{color:#08764c;font-weight:600}
 @media(max-width:680px){.abacus-support-fields{grid-template-columns:1fr}}
+/* Shared CU product sign-in visual language; scoped to the primary login. */
+.abacus-login.abacus-login-branded{background:linear-gradient(135deg,#0c192b,#142c45);padding:32px 20px;min-height:100vh;min-height:100dvh;display:grid;place-items:center}
+.abacus-login-stack{width:min(100%,430px);display:flex;flex-direction:column;align-items:center;gap:26px}
+.abacus-login-brand{width:100%;text-align:center;color:#a5b1c0}
+.abacus-login-brand .abacus-login-logo{width:min(100%,340px);max-width:340px;margin:0 auto 16px;padding:0;background:none;border-radius:0}
+.abacus-login-brand p{margin:0;font-size:11px;font-weight:600;letter-spacing:1.5px;text-transform:uppercase;line-height:1.5}
+.abacus-login-branded .abacus-login-card{width:100%;max-width:none;padding:30px 32px;border:1px solid #d6dfeb;border-radius:17px;box-shadow:0 12px 38px #0002;gap:7px}
+.abacus-login-branded .abacus-login-card h1{font-size:24px;line-height:1.2;margin:0;color:#11243b}
+.abacus-login-branded .abacus-login-card p{margin:0 0 9px;color:#71849b;font-size:14px;line-height:1.4}
+.abacus-login-branded .abacus-login-card label{color:#344e69;font-size:14px;margin-top:11px;font-weight:600}
+.abacus-login-branded .abacus-login-card input{border:1px solid #d3dfed;border-radius:9px;padding:12px 14px;font-size:15px;min-height:43px}
+.abacus-login-branded .abacus-login-card button.primary{background:#2563eb;border:1px solid #2563eb;color:white;border-radius:9px;min-height:44px;font-size:15px;margin-top:15px;padding:10px 14px}
+.abacus-login-branded .abacus-login-card button.primary:hover:not(:disabled){background:#1d4ed8}
+.abacus-login-branded .abacus-login-card .abacus-recovery-link{align-self:center;background:transparent;border:0;color:#2563eb;text-decoration:underline;padding:5px;margin-top:7px;font-size:12px}
+.abacus-login-branded .abacus-login-card small{font-size:11px;color:#71849b;margin-top:5px}
+.abacus-login-branded .abacus-login-card .abacus-login-error{color:#a01822}
+@media(max-width:480px){.abacus-login.abacus-login-branded{padding:20px 16px}.abacus-login-stack{gap:18px}.abacus-login-branded .abacus-login-card{padding:24px}.abacus-login-brand .abacus-login-logo{max-width:280px}}
