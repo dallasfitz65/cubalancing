@@ -11,7 +11,8 @@ test('existing users can edit institution role through the authorized assignment
  assert.match(ui,/await refresh\(\)/);
 });
 test('backend enforces platform admin, existing active user and credit union, and allowlisted institution role',()=>{
- assert.match(api,/if\(user.role!=='admin'\)return reply\(\{error:'Platform administrator required'\},403\)/);
+ assert.match(api,/if\(!isPlatformOwner\(user\)\)return reply\(\{error:'Platform administrator required'\},403\)/);
+ assert.match(api,/Existing credit union administrator membership required/);
  assert.match(api,/\['admin','reconciler','reviewer'\]\.includes\(input.role\)/);
  assert.match(api,/FROM abacus_users WHERE id=\$1 AND active=true/);
  assert.match(api,/FROM abacus_credit_unions WHERE id=\$1 AND active=true/);
