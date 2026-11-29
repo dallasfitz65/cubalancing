@@ -28,8 +28,10 @@ test('deleted account cannot be logged into, used with old session, or recovered
  assert.match(recovery,/WHERE role='admin' AND deleted_at IS NULL ORDER BY id/);
  assert.match(recovery,/WHERE id=\$1 AND role='admin' AND deleted_at IS NULL FOR UPDATE/);
 });
-test('IP throttling replaces remotely triggered account lockout',()=>{
- assert.doesNotMatch(auth,/interval '15 minutes'/);
+test('IP throttling and account lockout are both enforced',()=>{
+ assert.match(auth,/interval '15 minutes'/);
+ assert.match(auth,/if\(user\?\.locked\)/);
+ assert.match(auth,/failed_attempts.*>=5/);
  assert.doesNotMatch(auth,/user\.locked_until&&/);
  assert.match(auth,/rateLimit:\{action:'rate_limit',windowLimit:30,windowSize:60,aggregateBy:\['ip','domain'\]\}/);
 });
