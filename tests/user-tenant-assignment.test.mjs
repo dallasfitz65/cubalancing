@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {createHandler} from '../netlify/functions/auth.mjs';
+process.env.ABACUS_PLATFORM_OWNER_USER_ID='1';
 const token='a'.repeat(64),cu='eeeeeeee-1111-4111-8111-111111111111';
 function fixture({missing=false,membershipFails=false,authorized=true}={}){
  const queries=[];
@@ -56,3 +57,5 @@ test('platform admin without target credit union admin membership cannot create 
  assert.ok(!x.queries.some(q=>q.sql.startsWith('INSERT INTO abacus_users')));
  assert.ok(x.queries.some(q=>q.sql==='ROLLBACK'));
 });
+
+test('ordinary platform admin cannot create users even with institution membership',async()=>{const prior=process.env.ABACUS_PLATFORM_OWNER_USER_ID;try{process.env.ABACUS_PLATFORM_OWNER_USER_ID='9';const x=fixture();assert.equal((await x.handler(post(valid))).status,403);assert.ok(!x.queries.some(q=>q.sql.startsWith('INSERT INTO abacus_users')));}finally{process.env.ABACUS_PLATFORM_OWNER_USER_ID=prior;}});

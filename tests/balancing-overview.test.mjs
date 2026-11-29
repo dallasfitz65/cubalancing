@@ -5,9 +5,9 @@ const rows=[{executed:true,branchOnly:false,ok:true},{executed:true,branchOnly:f
 const gl={timestamp:'2026-11-24T09:00:00Z',sections:[{id:'shares',rows}]};
 const find=(cards,id)=>cards.find(x=>x.id===id);
 
-test('five sections always visible, including modules that have not run',()=>{
+test('all eight registered modules have status cards before filtering, including modules that have not run',()=>{
  const cards=buildBalancingOverview();
- assert.deepEqual(cards.map(x=>x.id),['shares-loans','drafts','eft','atm','ach']);
+ assert.deepEqual(cards.map(x=>x.id),['drafts','eft','atm','ach','credit-cards','loan-participations','mortgage-servicing','shares-loans']);
  assert(cards.every(x=>x.status==='NOT RUN'&&x.date===null&&x.issueCount===0));
 });
 test('GL checks passing do not imply certified settlement and displays processed date',()=>{
