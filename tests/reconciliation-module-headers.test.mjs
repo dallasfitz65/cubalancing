@@ -5,8 +5,9 @@ const file=path=>readFileSync(new URL('../src/'+path,import.meta.url),'utf8');
 const main=file('main.jsx'),atm=file('ATM.jsx'),eft=file('EFT.jsx'),drafts=file('ShareDrafts.jsx'),css=file('styles.css');
 
 test('all balancing modules share one page-header template',()=>{
- assert.match(main,/\['shares-loans','cash','drafts','eft','atm','ach'\]\.includes\(page\)&&<div className="reconciliation-page-header">/);
- for(const label of ['Shares, Loans and Cash Balancing','Cash Balancing','Share Draft Balancing','EFT Balancing','ATM Balancing','ACH Balancing'])assert.ok(main.includes(label),label);
+ assert.match(main,/\['shares-loans','cash','drafts','eft','atm','ach','credit-cards','loan-participations','mortgage-servicing'\]\.includes\(page\)&&<div className="reconciliation-page-header">/);
+ for(const label of ['Shares, Loans and Cash Balancing','Cash Balancing','Share Draft Balancing','EFT Balancing','ATM Balancing','ACH Balancing','Credit Card Balancing','Loan Participation Balancing','Mortgage Servicing Balancing'])assert.ok(main.includes(label),label);
+ for(const name of ['CreditCards.jsx','LoanParticipations.jsx','MortgageServicing.jsx'])assert.doesNotMatch(file(name),/<h2>[^<]*Balancing<\/h2>/);
  assert.match(css,/\.reconciliation-page-header h1/);
  assert.doesNotMatch(atm,/<div className="draft-report-title"><h2>ATM Balancing<\/h2><\/div>/);
 });
