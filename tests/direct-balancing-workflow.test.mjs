@@ -9,7 +9,7 @@ test('GL sign selection is accessible in settings with an explicit save and prev
  assert.match(settings,/aria-pressed=\{draft===id\}/);
  assert.match(settings,/disabled=\{disabled\|\|saving\|\|draft===sign\}/);
  assert.match(settings,/onClick=\{\(\)=>onSave\(draft\)\}/);
- assert.match(ui,/normalizeGL\(runReview,sign\)/);
+ assert.match(ui,/normalizeGLCents\(runReview,sign\)/);
 });
 test('selected balance sign is traceable on report without hiding source values',()=>{
  assert.match(ui,/Original GL 901-0010/);

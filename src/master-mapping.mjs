@@ -1,5 +1,5 @@
 import {parseMappingCSV} from './mapping-csv.mjs';
-import {parseSVST,parseLNST,parseCOBD} from './engine.mjs';
+import {parseSVSTCents,parseLNSTCents} from './engine.mjs';
 export function validateMaster(rows){
  const categories={Shares:'shares',Certificates:'certs',Loans:'loans',Cash:'cash'},seen=new Map(),entries=[];
  for(let i=0;i<rows.length;i++){const [gl,description,x,y,category,code]=rows[i].map(c=>c.trim());
@@ -15,8 +15,7 @@ export function validateMaster(rows){
 }
 export const importMaster=text=>validateMaster(parseMappingCSV(text,6));
 export function parseCoreCodes(text,kind){
- const numeric=kind==='shares'?parseSVST(text):parseLNST(text);
- return Object.fromEntries(Object.entries(numeric).map(([type,value])=>[String(type),Math.round(value*100)]));
+ return kind==='shares'?parseSVSTCents(text):parseLNSTCents(text);
 }
 export function normalizeSVSTAccountTypes(entries,text){
  const typeForCode=new Map(),seen=new Set();
@@ -32,13 +31,14 @@ export function normalizeSVSTAccountTypes(entries,text){
   return {...entry,code:type};
  });
 }
+const safeCents=n=>{if(!Number.isSafeInteger(n))throw Error('Balance exceeds supported precision.');return n;};
 const currency=c=>c==null?'—':(c/100).toLocaleString('en-US',{style:'currency',currency:'USD'});
-export function buildMappedSections(entries,gl,shares,loans,cash,scope='overview'){
+export function buildMappedSections(entries,gl,shares,loans,cash,scope='overview',{glInCents=false}={}){
  const applicable=entries.filter(e=>scope==='cash'?e.section==='cash':true);
- const sources={SVST:shares,LNST:loans,COBD:Object.fromEntries(cash.branches.map(b=>['TOTALS FOR BRANCH NBR '+Number(b.num),Math.round(b.total*100)]))};
+ const sources={SVST:shares,LNST:loans,COBD:Object.fromEntries(cash.branches.map(b=>['TOTALS FOR BRANCH NBR '+Number(b.num),b.cents??Math.round(b.total*100)]))};
  // Unmapped source types are reported by the caller; calculate mapped GL groups only.
 
  const groups=new Map();for(const e of applicable){const key=e.section+'|'+e.gl;if(!groups.has(key))groups.set(key,{...e,codes:[]});groups.get(key).codes.push(e.code);}
- const rows=[...groups.values()].map(g=>{const source=sources[g.source],missing=g.codes.filter(c=>!Object.hasOwn(source,c)),src=missing.length?null:g.codes.reduce((n,c)=>n+source[c],0),tb=Object.hasOwn(gl,g.gl)?Math.round(gl[g.gl]*100):null,difference=src==null||tb==null?null:src-tb;return {...g,desc:g.description,svst:currency(src),tb:currency(tb),var:difference==null?'MISSING DATA':currency(difference),varRaw:difference==null?null:difference/100,ok:difference===0,missingCodes:missing,codeData:g.codes.map(code=>({code,amt:source[code]==null?null:source[code]/100})),srcLabel:g.source};});
+ const rows=[...groups.values()].map(g=>{const source=sources[g.source],missing=g.codes.filter(c=>!Object.hasOwn(source,c)),src=missing.length?null:g.codes.reduce((n,c)=>safeCents(n+safeCents(source[c])),0),tb=Object.hasOwn(gl,g.gl)?safeCents(glInCents?gl[g.gl]:Math.round(gl[g.gl]*100)):null,difference=src==null||tb==null?null:safeCents(src-tb);return {...g,desc:g.description,svst:currency(src),tb:currency(tb),var:difference==null?'MISSING DATA':currency(difference),varRaw:difference==null?null:difference/100,ok:difference===0,missingCodes:missing,codeData:g.codes.map(code=>({code,amt:source[code]==null?null:source[code]/100})),srcLabel:g.source};});
  return [['shares','Share Accounts'],['certs','Certificates'],['loans','Loans'],['cash','Cash on Hand']].map(([id,label])=>({id,label,rows:rows.filter(r=>r.section===id)})).filter(s=>s.rows.length);
 }

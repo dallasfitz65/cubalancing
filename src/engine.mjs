@@ -29,50 +29,67 @@ const GL_ACCOUNTS = {
 };
 
 
-function parseSVST(text){
-  const result = {};
-  const lines = text.replace(/\r/g,'').split('\n');
-  let currentType = null;
-  for(const line of lines){
-    if(line.includes('GRAND TOTALS')) break;
-    const tm = line.match(/^\s+(\d+)\s+\w/);
-    if(tm) currentType = parseInt(tm[1]);
-    if(line.includes('TYPE TOTALS') && currentType !== null){
-      const nums = [...line.matchAll(/([\d,]+\.\d{2})(?!\d)/g)].map(m=>parseFloat(m[1].replace(/,/g,'')));
-      if(nums.length) result[currentType] = nums[0];
-    }
-  }
-  return result;
+// Monetary columns are parsed directly into integer cents. Three-decimal count
+// columns are deliberately excluded. Malformed recognized totals fail closed.
+import {moneyToCents} from './gl-parser-core.mjs';
+const amountPattern=String.raw`(?:\(\s*\$?\s*(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2}\s*\)|[-+]?\$?(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2}(?:\s*(?:CR|DR)|[+-])?)`;
+const amountRE=new RegExp('^'+amountPattern+'$','i');
+function firstAmount(text,label){
+ const normalized=text.replace(/\u2212/g,'-').trim();
+ // Counts precede the monetary column in SVST/LNST.
+ const rest=normalized.replace(/^(?:\d[\d,]*\.\d{3}\s+)+/,'');
+ const match=rest.match(new RegExp('^('+amountPattern+')(?=\\s|$)','i'));
+ if(!match||!amountRE.test(match[1]))throw Error(label+': no readable signed monetary total.');
+ return moneyToCents(match[1]);
 }
-
-// ─── LNST Parser ──────────────────────────────────────────────────────────────
-function parseLNST(text){
-  const result = {};
-  const lines = text.replace(/\r/g,'').split('\n');
-  let currentType = null, readNext = false;
-  for(const line of lines){
-    if(/^GRAND\b/.test(line.trim())) break;
-    const tm = line.match(/^\s+(\d+)\s+\w/);
-    if(tm){ currentType = parseInt(tm[1]); readNext=false; }
-    if(/^TYPE\s+[\d.]+/.test(line.trim()) && currentType !== null){ readNext=true; continue; }
-    if(readNext && line.trim()){
-      const nums = [...line.matchAll(/([\d,]+\.\d{2})(?!\d)/g)].map(m=>parseFloat(m[1].replace(/,/g,'')));
-      if(nums.length) result[currentType] = nums[0];
-      readNext = false;
-    }
+function addCents(a,b){const n=a+b;if(!Number.isSafeInteger(a)||!Number.isSafeInteger(b)||!Number.isSafeInteger(n))throw Error('Balance exceeds supported precision.');return n;}
+function store(result,type,cents,label){if(Object.hasOwn(result,type))throw Error('Duplicate '+label+' total for type '+type+'.');result[type]=cents;}
+function parseSVSTCents(text){
+ const result={};let type=null;
+ for(const line of text.replace(/\r/g,'').split('\n')){
+  if(line.includes('GRAND TOTALS'))break;
+  const tm=line.match(/^\s+(\d+)\s+\w/);if(tm)type=Number(tm[1]);
+  if(line.includes('TYPE TOTALS')){
+   if(type===null)throw Error('SVST total without account type.');
+   store(result,type,firstAmount(line.slice(line.indexOf('TYPE TOTALS')+11),'SVST type '+type),'SVST');
+   type=null;
   }
-  return result;
+ }
+ return result;
 }
-
-// ─── COBD Parser ──────────────────────────────────────────────────────────────
-function parseCOBD(text){
-  const branches = [];
-  for(const line of text.replace(/\r/g,'').split('\n')){
-    const m = line.match(/TOTALS FOR BRANCH NBR\s+(\d+)\s+([\d,]+\.\d{2})/);
-    if(m) branches.push({num:m[1], total:parseFloat(m[2].replace(/,/g,''))});
+function parseLNSTCents(text){
+ const result={};let type=null,pending=false;
+ for(const line of text.replace(/\r/g,'').split('\n')){
+  if(/^GRAND\b/.test(line.trim()))break;
+  if(pending&&line.trim()){
+   store(result,type,firstAmount(line,'LNST type '+type),'LNST');pending=false;type=null;continue;
   }
-  return {branches, total: branches.reduce((s,b)=>s+b.total, 0)};
+  const tm=line.match(/^\s+(\d+)\s+\w/);if(tm)type=Number(tm[1]);
+  if(/^TYPE\s+[\d.]+/.test(line.trim())){
+   if(type===null)throw Error('LNST total without loan type.');
+   pending=true;
+  }
+ }
+ if(pending)throw Error('LNST type '+type+': missing monetary total.');
+ return result;
 }
+function parseCOBDCents(text){
+ const branches=[],seen=new Set();let totalCents=0;
+ for(const line of text.replace(/\r/g,'').split('\n')){
+  if(!/TOTALS FOR BRANCH NBR/i.test(line))continue;
+  const m=line.match(/TOTALS FOR BRANCH NBR\s+(\d+)\s+(.+)/i);
+  if(!m)throw Error('COBD branch total is unreadable.');
+  const num=String(Number(m[1]));if(seen.has(num))throw Error('Duplicate COBD branch '+num+'.');
+  const cents=firstAmount(m[2],'COBD branch '+num);seen.add(num);
+  branches.push({num,cents,total:cents/100});totalCents=addCents(totalCents,cents);
+ }
+ return {branches,totalCents,total:totalCents/100};
+}
+// Compatibility adapters for legacy consumers; production reconciliation uses cents.
+const asDollars=values=>Object.fromEntries(Object.entries(values).map(([k,v])=>[k,v/100]));
+const parseSVST=text=>asDollars(parseSVSTCents(text));
+const parseLNST=text=>asDollars(parseLNSTCents(text));
+const parseCOBD=parseCOBDCents;
 
 // ─── GL → Source System Type Mappings (Demo Credit Union) ────────────────────────
 const SVST_GL_MAP = {
@@ -177,4 +194,4 @@ const DEMO_SECTIONS = (() => {
 })();
 
 
-export {GL_ACCOUNTS, SVST_GL_MAP, LNST_GL_MAP, parseSVST, parseLNST, parseCOBD, buildSections, DEMO_SECTIONS};
+export {GL_ACCOUNTS, SVST_GL_MAP, LNST_GL_MAP, parseSVST, parseLNST, parseCOBD, parseSVSTCents, parseLNSTCents, parseCOBDCents, buildSections, DEMO_SECTIONS};

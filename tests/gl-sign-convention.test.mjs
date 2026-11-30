@@ -40,7 +40,7 @@ test('Settings exposes sign convention options and tenant service persists rever
  assert.match(ui,/<SignConventionPanel/);
  const settings=readFileSync(new URL('../src/SettingsConsole.jsx',import.meta.url),'utf8');
  assert.match(settings,/\['reverse-all','Reverse all'/);
- assert.match(ui,/normalizeGL\(runReview,sign\)/);
+ assert.match(ui,/normalizeGLCents\(runReview,sign\)/);
  assert.match(ui,/persistPreference\('sign-convention',value\)/);
  assert.match(api,/\['credit-negative','natural','reverse-all'\]/);
 });
