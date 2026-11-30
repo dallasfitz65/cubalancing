@@ -4,6 +4,7 @@ import {createHash} from 'node:crypto';
 import {validateMaster} from '../../src/master-mapping.mjs';
 import {insertActivity} from './activity-writer.mjs';
 import {searchNCUA} from '../../src/ncua-lookup.mjs';
+import {mailStatus,runMailTest} from './lib/mail-service.mjs';
 
 const reply=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -34,6 +35,21 @@ export async function createHandler(req,{database=getDatabase}={}){
   // Transaction-local context prevents setting leakage between pooled connections.
   await client.query("SELECT set_config('abacus.user_id',$1,true)",[String(user.id)]);
   await client.query("SELECT set_config('abacus.platform_admin',$1,true)",[isPlatformOwner(user)?'true':'false']);
+  if(op==='mail-status'&&req.method==='GET'){
+   if(!isPlatformOwner(user))return reply({error:'Platform administrator required'},403);
+   return reply(mailStatus());
+  }
+  if(op==='mail-test'&&req.method==='POST'){
+   if(!isPlatformOwner(user))return reply({error:'Platform administrator required'},403);
+   if(req.headers.get('origin')!==new URL(req.url).origin)return reply({error:'Invalid origin'},403);
+   const input=await body(req,256);
+   if(!input||!['verify','send'].includes(input.action)||Object.keys(input).some(k=>k!=='action'))return reply({error:'Invalid mail test'},400);
+   // Serialize attempts across instances; claim the cooldown before contacting SMTP.
+   const claim=await client.query("INSERT INTO abacus_mail_test_limits(owner_id,last_attempt) VALUES($1,now()) ON CONFLICT(owner_id) DO UPDATE SET last_attempt=now() WHERE abacus_mail_test_limits.last_attempt<now()-interval '60 seconds' RETURNING owner_id",[user.id]);
+   if(!claim.rows.length)return reply({error:'Wait 60 seconds between email tests'},429);
+   await client.query('COMMIT');inTransaction=false;
+   try{return reply(await runMailTest(input.action));}catch{return reply({error:'SMTP test failed. Check server credentials, TLS, and outbound connectivity.'},502);}
+  }
   if(op==='platform-settings'&&req.method==='GET'){
    if(!isPlatformOwner(user))return reply({error:'Platform administrator required'},403);
    const r=await client.query("SELECT setting_value,version FROM abacus_platform_settings WHERE setting_key='ai-integration'");
