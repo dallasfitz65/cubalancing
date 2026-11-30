@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 const main=readFileSync(new URL('../src/main.jsx',import.meta.url),'utf8');
 test('left navigation resets workspace and document scroll without scrolling sidebar navigation',()=>{
  assert.match(main,/function navigateSection\(nextPage\)/);
- assert.match(main,/setPage\(nextPage\)/);
+ assert.match(main,/setPage\(moduleAllowed\(nextPage,enabledModules\)\?nextPage:'overview'\)/);
  assert.match(main,/window\.scrollTo\(0,0\)/);
  assert.match(main,/workspaceRef\.current\.scrollTop=0/);
  assert.match(main,/onClick=\{\(\)=>navigateSection\(id\)\}/);

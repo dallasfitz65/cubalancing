@@ -9,15 +9,12 @@ const api=readFileSync(new URL('../netlify/functions/tenants.mjs',import.meta.ur
 const atm=readFileSync(new URL('../src/ATM.jsx',import.meta.url),'utf8');
 const report={terminal:'ATM01',date:'2026-11-20',beginning:100000,loaded:30000,removed:0,dispensed:10000,expected:120000,counted:120000,glCash:120000,settled:10000,checks:[{name:'ATM clearing vs network settlement',source:10000,actual:15000,variance:5000,ok:false}]};
 
-test('Settings ordering puts AI assistant first and Local workspace last',()=>{
- const ai=ui.indexOf('aria-label="AI settings"');
- const core=ui.indexOf('<h2>Core system</h2>');
- const gl=ui.indexOf('aria-label="GL sign convention settings"');
- const folder=ui.indexOf('<h2>Folder Configuration</h2>');
- const workspace=ui.indexOf('<h2>Local workspace</h2>');
- assert.ok(ai>=0&&ai<gl&&ai<core);
- assert.ok(workspace>folder);
- assert.ok(workspace>ui.indexOf('<h2>Account mapping</h2>'));
+test('Settings navigation separates shared credit union preferences from local folder access',()=>{
+ const settings=readFileSync(new URL('../src/SettingsConsole.jsx',import.meta.url),'utf8');
+ assert.match(settings,/\[\['core','Core system'\],\['mapping','GL mapping'\],\['sign','GL sign convention'\],\['ai','AI assistant'\]\]/);
+ assert.match(settings,/Shared with everyone at this CU/);
+ assert.match(settings,/THIS COMPUTER/);
+ assert.match(settings,/onTab\('folders'\)/);
 });
 test('Portico can be selected and persisted but is declared provisional',()=>{
  assert.equal(getCoreSystem('portico'),'portico');

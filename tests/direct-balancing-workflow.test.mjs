@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {normalizeGL} from '../src/gl-sign-convention.mjs';
 const ui=readFileSync(new URL('../src/main.jsx',import.meta.url),'utf8');
-test('Shares, Loans and Cash exposes sign selection directly beside Run Balancing',()=>{
- assert.match(ui,/id="gl-sign-swap"/);
- assert.match(ui,/checked=\{sign==='reverse-all'\} disabled=\{!settingsReady\|\|busy\|\|signSaving\}/);
- assert.match(ui,/GL Balance Sign Swap/);
+test('GL sign selection is accessible in settings with an explicit save and preview',()=>{
+ const settings=readFileSync(new URL('../src/SettingsConsole.jsx',import.meta.url),'utf8');
+ assert.match(ui,/<SignConventionPanel[^>]*onSave=\{setConvention\}/);
+ assert.match(settings,/aria-pressed=\{draft===id\}/);
+ assert.match(settings,/disabled=\{disabled\|\|saving\|\|draft===sign\}/);
+ assert.match(settings,/onClick=\{\(\)=>onSave\(draft\)\}/);
  assert.match(ui,/normalizeGL\(runReview,sign\)/);
 });
 test('selected balance sign is traceable on report without hiding source values',()=>{
@@ -39,5 +41,6 @@ test('GL sign swap confirms a persisted change and restores the previous value w
  assert.match(ui,/GL Balance Sign Swap was NOT saved/);
  assert.match(ui,/setSignSaving\(true\)/);
  assert.match(ui,/setSignSaving\(false\)/);
- assert.match(ui,/signNotice&&<p role=/);
+ assert.match(ui,/notice=\{signNotice\}/);
+ assert.match(readFileSync(new URL('../src/SettingsConsole.jsx',import.meta.url),'utf8'),/notice&&<p role="status"/);
 });
