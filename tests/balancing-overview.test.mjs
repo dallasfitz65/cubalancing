@@ -78,3 +78,44 @@ test('individual control outcomes distinguish failed, unverified, and additional
  assert.equal(find(cards,'atm').checks[0].label,'Physical cash');
  assert(cards.every(c=>c.scope&&c.limitations.length&&c.checks.length===c.checkCount));
 });
+
+test('Credit Card, Loan Participation and Mortgage Servicing have independent PASS / FAIL / NOT RUN states',()=>{
+ const cases=[
+  ['credit-cards','cardResult'],
+  ['loan-participations','participationResult'],
+  ['mortgage-servicing','mortgageResult']
+ ];
+ for(const [id,key] of cases){
+  const baseline=buildBalancingOverview();
+  assert.equal(find(baseline,id).status,'NOT RUN',id+' without a result');
+  assert.equal(find(buildBalancingOverview({[key]:{checks:[]}}),id).status,'NOT RUN',id+' without controls');
+  const passed=find(buildBalancingOverview({[key]:{date:'2026-11-30',checks:[{name:'Control A',ok:true},{name:'Control B',ok:true}]}}),id);
+  assert.equal(passed.status,'PASS',id);
+  assert.equal(passed.checkCount,2);
+  assert.equal(passed.issueCount,0);
+  assert.equal(passed.date,'2026-11-30');
+  assert.deepEqual(passed.counts,{Passed:2,Failed:0,Unverified:0});
+  const failed=find(buildBalancingOverview({[key]:{checks:[{name:'Control A',ok:true},{name:'Control B',ok:false}]}}),id);
+  assert.equal(failed.status,'FAIL',id);
+  assert.equal(failed.issueCount,1);
+  assert.deepEqual(failed.counts,{Passed:1,Failed:1,Unverified:0});
+ }
+});
+
+test('unverified new-module controls cannot be presented as passed',()=>{
+ for(const [id,key] of [['credit-cards','cardResult'],['loan-participations','participationResult'],['mortgage-servicing','mortgageResult']]){
+  const item=find(buildBalancingOverview({[key]:{checks:[{name:'Incomplete',ok:null}]}}),id);
+  assert.equal(item.status,'FAIL',id);
+  assert.equal(item.counts.Unverified,1,id);
+  assert.equal(item.counts.Passed,0,id);
+  assert.equal(item.issueCount,1,id);
+ }
+});
+
+test('credit card synthetic data is clearly identified and cannot be confused with certified settlement',()=>{
+ const item=find(buildBalancingOverview({cardResult:{synthetic:true,checks:[{name:'Synthetic settlement',ok:true}]}}),'credit-cards');
+ assert.equal(item.status,'PASS');
+ assert.match(item.detail,/Synthetic test results/);
+ assert.match(item.scope,/Synthetic test only/);
+ assert.ok(item.limitations.some(s=>/not independently verified/i.test(s)));
+});
