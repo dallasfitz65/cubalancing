@@ -1,0 +1,6 @@
+import React from 'react';
+import {buildExceptionRegister} from './exception-register.mjs';
+export default function ExceptionsScreen({enabledModules,results,onNavigate}){
+ const modules=buildExceptionRegister(results,enabledModules);
+ return <section className="folder-settings" aria-label="All module exceptions"><h2>Exceptions by balancing module</h2><p>Current session only. A module that has not run is not balanced. Demonstration controls are not production evidence.</p><div className="table-scroll"><table><thead><tr><th>Module</th><th>Status</th><th>Reported issues</th><th>Business / processing date</th><th>Details</th></tr></thead><tbody>{modules.map(m=><React.Fragment key={m.id}><tr className={m.status==='FAIL'?'exception':''}><td>{m.label}{m.synthetic&&m.status!=='NOT RUN'?' (Demo)':''}</td><td>{m.status}</td><td>{m.status==='NOT RUN'?'—':m.issueCount}</td><td>{m.date||'—'}</td><td><button type="button" onClick={()=>onNavigate(m.id)}>Open module</button></td></tr>{m.exceptions.map((e,i)=><tr key={i} className="exception"><td colSpan={3}>{e.label}</td><td colSpan={2}>{e.variance}</td></tr>)}{m.status==='FAIL'&&!m.exceptions.length&&<tr><td colSpan={5}>Incomplete or failed controls — open module to investigate.</td></tr>}</React.Fragment>)}</tbody></table></div>{!modules.length&&<p>No balancing modules enabled.</p>}</section>;
+}
