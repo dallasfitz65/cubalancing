@@ -48,7 +48,7 @@ test('sidebar is navigation-only and folder scan resets stale reconciliation sta
 test('unverified adapters cannot start XP2 reconciliation or publish provisional mapping',()=>{
  assert.match(main,/if\(!modulesReady\|\|!allowed\('shares-loans'\)\|\|!settingsReady\|\|coreSystem!=='xp2'\|\|page!=='overview'\|\|mode!=='real'\)return/);
  assert.doesNotMatch(main,/>Run Balancing<\/button>/);
- assert.match(main,/canSave=\{centralTenant&&settingsReady&&!busy&&coreSystem==='xp2'\}/);
+ assert.match(main,/canSave=\{canAdminMapping&&settingsReady&&!busy&&coreSystem==='xp2'\}/);
  assert.match(main,/const displaySections=coreSystem==='xp2'\?/);
 });
 test('recursive folder sweep limits files and rejects partial import',()=>{

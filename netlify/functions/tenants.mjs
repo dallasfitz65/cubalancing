@@ -75,7 +75,7 @@ export async function createHandler(req,{database=getDatabase}={}){
    }catch(e){return reply({error:e.name==='AbortError'?'NCUA search timed out. Retry.':'NCUA search unavailable. Retry.'},502);}
   }
   if(req.method==='GET'&&op==='tenants'){
-   const found=await client.query('SELECT c.id,c.name,c.ncua_charter,c.active,m.role AS membership_role FROM abacus_credit_unions c LEFT JOIN abacus_user_credit_unions m ON m.credit_union_id=c.id AND m.user_id=$1 WHERE m.active=true OR $2::boolean=true ORDER BY c.name',[user.id,isPlatformOwner(user)]);
+   const found=await client.query('SELECT c.id,c.name,c.ncua_charter,c.active,m.role AS membership_role FROM abacus_credit_unions c LEFT JOIN abacus_user_credit_unions m ON m.credit_union_id=c.id AND m.user_id=$1 AND m.active=true WHERE m.active=true OR $2::boolean=true ORDER BY c.name',[user.id,isPlatformOwner(user)]);
    await client.query('COMMIT');inTransaction=false;
    return reply({tenants:found.rows});
   }
