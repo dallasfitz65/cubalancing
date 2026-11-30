@@ -16,6 +16,7 @@ export function validateEvidence(run){
   if(!cents(varianceCents))throw Error('Variance exceeds precision');
   return {gl:r.gl,description:r.description,section:r.section,sourceCents:r.sourceCents,glCents:r.glCents,varianceCents,ok:varianceCents===0};
  });
+ if((run.unmappedCount?'partial':rows.some(r=>!r.ok)?'exceptions':'balanced')!==run.status)throw Error('Evidence status disagrees with summary');
  if(rows.filter(r=>!r.ok).length!==run.issueCount)throw Error('Evidence totals disagree with summary');
  if(!Array.isArray(e.files)||e.files.length!==run.sourceCount||new Set(e.files.map(f=>f.role)).size!==e.files.length||!e.files.every(f=>roles.has(f.role)&&short(f.name,255)&&Number.isSafeInteger(f.size)&&f.size>0&&f.size<=10485760&&run.sourceHashes.some(h=>h.role===f.role&&h.sha256===f.sha256)))throw Error('Invalid source evidence');
  if(!e.mapping||!short(e.mapping.name,255)||!short(e.mapping.version,100)||!Number.isSafeInteger(e.mapping.dbVersion)||e.mapping.dbVersion<0||!Array.isArray(e.mapping.entries)||e.mapping.entries.length>2000||!['natural','credit-negative','reverse-all'].includes(e.sign))throw Error('Invalid mapping evidence');
