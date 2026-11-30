@@ -29,7 +29,7 @@ function compactReportMoney(value){if(!Number.isFinite(value))return '—';const
 import './styles.css';
 import MasterMapping from './MasterMapping.jsx';
 import GLMappingImport from './GLMappingImport.jsx';
-import {GL_SIGN_CONVENTIONS,normalizeGL} from './gl-sign-convention.mjs';
+import {GL_SIGN_CONVENTIONS,normalizeGL,normalizeGLCents} from './gl-sign-convention.mjs';
 import {displayRunForSign} from './reconciliation-sign-display.mjs';
 import {CORE_SYSTEMS,getCoreSystem,getCoreMapping} from './core-profiles.mjs';
 import {recallFolder,rememberFolder,forgetFolder,forgetLegacyMapping} from './folder-preferences.mjs';
@@ -381,8 +381,8 @@ function App({account,onLogout,onPasswordChanged}){
  if(mode==='demo')sections=structuredClone(DEMO_SECTIONS);else{
  const [sv,ln,cb]=await Promise.all([runRoles.includes('svst')?files.svst.text():'',runRoles.includes('lnst')?files.lnst.text():'',runRoles.includes('cobd')?files.cobd.text():'']);const shares=parseCoreCodes(sv,'shares'),loans=parseCoreCodes(ln,'loans'),cash=parseCOBD(cb);
  if((runRoles.includes('svst')&&!Object.keys(shares).length)||(runRoles.includes('lnst')&&!Object.keys(loans).length)||(runRoles.includes('cobd')&&!cash.branches.length))throw Error('A source export contains no recognized records. Check the report format.');
- missingLinks=Object.entries({SVST:shares,LNST:loans,COBD:Object.fromEntries(cash.branches.map(b=>['TOTALS FOR BRANCH NBR '+Number(b.num),Math.round(b.total*100)]))}).flatMap(([source,balances])=>Object.entries(balances).filter(([code,cents])=>cents!==0&&!master.entries.some(e=>e.source===source&&e.code===code)).map(([code,cents])=>({source,code,cents})));setUnmapped(missingLinks); // Report unmapped balances separately without blocking mapped-account reconciliation.
- sections=buildMappedSections((runRoles.includes('svst')?normalizeSVSTAccountTypes(master.entries,sv):master.entries).filter(e=>runRoles.includes(e.source==='SVST'?'svst':e.source==='LNST'?'lnst':'cobd')),normalizeGL(runReview,sign),shares,loans,cash,page);
+ missingLinks=Object.entries({SVST:shares,LNST:loans,COBD:Object.fromEntries(cash.branches.map(b=>['TOTALS FOR BRANCH NBR '+Number(b.num),b.cents]))}).flatMap(([source,balances])=>Object.entries(balances).filter(([code,cents])=>cents!==0&&!master.entries.some(e=>e.source===source&&e.code===code)).map(([code,cents])=>({source,code,cents})));setUnmapped(missingLinks); // Report unmapped balances separately without blocking mapped-account reconciliation.
+ sections=buildMappedSections((runRoles.includes('svst')?normalizeSVSTAccountTypes(master.entries,sv):master.entries).filter(e=>runRoles.includes(e.source==='SVST'?'svst':e.source==='LNST'?'lnst':'cobd')),normalizeGLCents(runReview,sign),shares,loans,cash,page,{glInCents:true});
  const hashes=await Promise.all(Object.entries(files).filter(([role,f])=>f&&runRoles.includes(role)).map(async([role,f])=>({role,size:f.size,sha256:Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await f.arrayBuffer())),b=>b.toString(16).padStart(2,'0')).join('')})));
  meta={parser:runReview.parser,pageCount:runReview.pageCount,accountCount:runReview.accountCount,records:runReview.records,signConvention:sign,files:hashes,mapping:{name:master.name,version:master.version,entries:master.entries}};
  }
@@ -396,7 +396,7 @@ function App({account,onLogout,onPasswordChanged}){
    }catch(e){setHistoryStatus('Balancing finished locally, but history was not saved: '+e.message);}
   }
   await recordAction('balancing_run',issues?'exception':'completed');
- }catch(e){setError(e.message);}finally{setBusy(false);lock.current=false;setProgress('');}}
+ }catch(e){setResult(null);setUnmapped([]);setError(e.message);}finally{setBusy(false);lock.current=false;setProgress('');}}
  useEffect(()=>{
   if(!modulesReady||!allowed('shares-loans')||!settingsReady||coreSystem!=='xp2'||page!=='overview'||mode!=='real')return;
   if(!files.gl||!(files.svst||files.lnst||files.cobd)){if(startupRunPending)setStartupRunPending(false);return;}
