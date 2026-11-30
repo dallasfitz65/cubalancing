@@ -58,6 +58,7 @@ export async function buildConsolidatedPdf({
  write('Credit union: '+(creditUnion||'Unknown'),{heavy:true});
  write('Core selected: '+(coreSystem||'Unspecified'));
  write('Generated: '+new Date(generatedAt).toISOString());
+ write('DRAFT / NOT APPROVED — use the server archive for independent sign-off.');
  write('Report includes completed sections only. Missing/incomplete sections are NOT balanced.');
  write('Source file contents and this PDF are processed locally. No central evidence archive.');
  section('EXECUTIVE SECTION STATUS');

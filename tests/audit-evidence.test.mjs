@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {validateEvidence,checkSubmission,handleAudit,makeApprovedPdf} from '../netlify/functions/audit-evidence.mjs';
+import {PDFDocument} from 'pdf-lib';
+const id='11111111-1111-4111-8111-111111111111',tenant='22222222-2222-4222-8222-222222222222';
+const run={mode:'real',status:'exceptions',checkCount:1,issueCount:1,sourceCount:1,unmappedCount:0,sourceHashes:[{role:'gl',sha256:'a'.repeat(64)}],evidence:{rows:[{gl:'901-0010',description:'Shares',section:'shares',sourceCents:-150025,glCents:-150024}],files:[{role:'gl',name:'GL.txt',size:10,sha256:'a'.repeat(64)}],mapping:{name:'Test',version:'v1',dbVersion:1,entries:[{gl:'901-0010',description:'Shares',section:'shares',source:'SVST',code:'1'}]},sign:'natural',unmapped:[]}};
+const evidence=validateEvidence(run);
+test('archive recalculates signed variance and rejects forged summaries',()=>{assert.equal(evidence.rows[0].varianceCents,-1);assert.equal(evidence.rows[0].ok,false);assert.throws(()=>validateEvidence({...run,issueCount:0}));assert.throws(()=>validateEvidence({...run,status:'balanced'}));});
+test('submission requires valid business date and every exception explanation',()=>{assert.throws(()=>checkSubmission(evidence,{businessDate:'2026-02-30',explanations:{'901-0010':'timing'}}));assert.throws(()=>checkSubmission(evidence,{businessDate:'2026-11-27',explanations:{}}));assert.deepEqual(checkSubmission(evidence,{businessDate:'2026-11-27',explanations:{'901-0010':'Timing difference'}}),{'901-0010':'Timing difference'});});
+const record={run_id:id,prepared_by:7,preparer_name:'maker',created_at:'2026-11-30T10:00:00Z',business_date:'2026-11-27',submitted_at:'2026-11-30T11:00:00Z',explanations:{'901-0010':'Timing'},evidence,evidence_sha256:'b'.repeat(64)};
+test('maker and non-reviewer cannot approve, no review insert',async()=>{let queries=0;const client={query:async()=>{queries++;return {rows:[record]}}};for(const [user,role] of [[{id:7},'admin'],[{id:8},'reconciler']]){const r=await handleAudit({client,req:{method:'POST'},op:'audit-review',incoming:{runId:id,decision:'approved',comment:'Reviewed'},id:tenant,user,role});assert.equal(r.status,403);}assert.equal(queries,2);});
+test('approved PDF is generated on server from stored evidence',async()=>{const bytes=await makeApprovedPdf(record,{reviewed_by:8,reviewer_name:'checker',reviewed_at:'2026-11-30T12:00:00Z',comment:'Reviewed'},'Demo');assert.ok((await PDFDocument.load(bytes)).getPageCount()>0);});

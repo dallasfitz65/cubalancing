@@ -4,6 +4,7 @@ import {createHash} from 'node:crypto';
 import {validateMaster} from '../../src/master-mapping.mjs';
 import {insertActivity} from './activity-writer.mjs';
 import {searchNCUA} from '../../src/ncua-lookup.mjs';
+import {validateEvidence,saveEvidence,handleAudit} from './audit-evidence.mjs';
 
 const reply=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -128,7 +129,7 @@ export async function createHandler(req,{database=getDatabase}={}){
    await client.query('COMMIT');inTransaction=false;
    return reply({ok:true});
   }
-  const tenantId=req.method==='GET'?url.searchParams.get('tenantId'):(await body(req,op==='save-mapping'?500000:8192));
+  const tenantId=req.method==='GET'?url.searchParams.get('tenantId'):(await body(req,['save-mapping','save-run','audit-submit'].includes(op)?500000:8192));
   const incoming=req.method==='GET'?null:tenantId;
   const id=req.method==='GET'?tenantId:incoming?.tenantId;
   if(!uuid.test(String(id||'')))return reply({error:'Valid credit union required'},400);
@@ -136,6 +137,11 @@ export async function createHandler(req,{database=getDatabase}={}){
   const member=await client.query('SELECT role FROM abacus_user_credit_unions WHERE user_id=$1 AND credit_union_id=$2 AND active=true',[user.id,id]);
   if(member.rows.length!==1)return reply({error:'Credit union access denied'},403);
   await client.query("SELECT set_config('abacus.tenant_id',$1,true)",[id]);
+  if(op?.startsWith('audit-')){
+   const out=await handleAudit({client,req,url,op,incoming,id,user,role:member.rows[0].role});
+   if(out.ok){await client.query('COMMIT');inTransaction=false;}
+   return out;
+  }
   if(req.method==='GET'&&op==='mapping'){
    const system=url.searchParams.get('coreSystem');
    if(!['xp2','datasafe','portico'].includes(system))return reply({error:'Core system required'},400);
@@ -177,9 +183,12 @@ export async function createHandler(req,{database=getDatabase}={}){
    const sourceHashes=run.sourceHashes;
    if(!Array.isArray(sourceHashes)||sourceHashes.length>20||sourceHashes.length!==run.sourceCount||!sourceHashes.every(x=>x&&typeof x.role==='string'&&/^[a-z_]{2,30}$/.test(x.role)&&typeof x.sha256==='string'&&/^[a-f0-9]{64}$/.test(x.sha256)))return reply({error:'Invalid source fingerprints'},400);
    if(run.ruleVersion!==null&&run.ruleVersion!==undefined&&(typeof run.ruleVersion!=='string'||run.ruleVersion.length>100))return reply({error:'Invalid rule version'},400);
+   let evidence=null;
+   if(run.evidence!==undefined){try{evidence=validateEvidence(run);}catch(e){return reply({error:e.message},400);}}
    const exists=await client.query('SELECT id FROM abacus_reconciliation_runs WHERE id=$1',[run.id]);
    if(exists.rows.length)return reply({error:'Run identifier already exists'},409);
    await client.query("INSERT INTO abacus_reconciliation_runs(id,credit_union_id,created_by,workspace,mode,status,check_count,issue_count,unmapped_count,source_count,source_hashes,rule_version) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12)",[run.id,id,user.id,run.workspace,run.mode,run.status,run.checkCount,run.issueCount,run.unmappedCount,run.sourceCount,JSON.stringify(sourceHashes),run.ruleVersion??null]);
+   if(evidence)await saveEvidence(client,id,user,run.id,evidence);
    await client.query('COMMIT');inTransaction=false;
    return reply({ok:true,id:run.id},201);
   }
