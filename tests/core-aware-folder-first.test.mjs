@@ -46,14 +46,15 @@ test('sidebar is navigation-only and folder scan resets stale reconciliation sta
 });
 
 test('unverified adapters cannot start XP2 reconciliation or publish provisional mapping',()=>{
- assert.match(main,/if\(!settingsReady\|\|coreSystem!=='xp2'\|\|page!=='overview'\|\|mode!=='real'\)return/);
+ assert.match(main,/if\(!modulesReady\|\|!allowed\('shares-loans'\)\|\|!settingsReady\|\|coreSystem!=='xp2'\|\|page!=='overview'\|\|mode!=='real'\)return/);
  assert.doesNotMatch(main,/>Run Balancing<\/button>/);
- assert.match(main,/canSave=\{centralTenant&&settingsReady&&!busy&&coreSystem==='xp2'\}/);
+ assert.match(main,/canSave=\{canAdminMapping&&settingsReady&&!busy&&coreSystem==='xp2'\}/);
  assert.match(main,/const displaySections=coreSystem==='xp2'\?/);
 });
-test('folder sweep is bounded and rejects partial import',()=>{
- assert.match(main,/async function sweep\(directory,depth\)/);
- assert.match(main,/if\(list.length>200\)throw Error/);
- assert.match(main,/if\(depth>=3\)skippedDeepFolders\+\+/);
- assert.match(main,/deeper subfolder\(s\) were skipped/);
+test('recursive folder sweep limits files and rejects partial import',()=>{
+ assert.match(main,/async function scanInputTree\(root,isCancelled=/);
+ assert.match(main,/entry.kind==='directory'\)pending.push\(entry\)/);
+ assert.match(main,/if\(files.length>=200\)throw Error/);
+ assert.match(main,/no partial import was staged/);
+ assert.match(main,/const list=await scanInputTree\(handle\);\s*stageFiles\(list\)/);
 });

@@ -56,7 +56,7 @@ export default function GLMappingImport({tenantId,coreSystem,master,version,canS
    </div>
    {draft.length>100&&<p>Showing the first 100 rows; all {draft.length} validated rows will be saved.</p>}
    <p><strong>This replaces the current mapping for this credit union and core system only.</strong> Other credit unions and the DataSafe/XP2 counterpart are unchanged.</p>
-   <button type="button" className="primary" disabled={saving} onClick={save}>{saving?'Saving…':'Save mapping for this credit union'}</button>
+   <button type="button" className="primary" disabled={saving||!canSave} onClick={save}>{saving?'Saving…':'Save mapping for this credit union'}</button>
    {' '}<button type="button" disabled={saving} onClick={()=>{setDraft(null);setFileName('');setNotice('Import cancelled. Current mapping unchanged.');}}>Cancel</button>
   </div>}
  </section>;

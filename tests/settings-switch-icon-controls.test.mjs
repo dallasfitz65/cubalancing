@@ -7,31 +7,32 @@ const mapping=readFileSync(new URL('../src/GLMappingImport.jsx',import.meta.url)
 const styles=readFileSync(new URL('../src/styles.css',import.meta.url),'utf8');
 const switchControl=readFileSync(new URL('../src/SettingsSwitch.jsx',import.meta.url),'utf8');
 
-test('Settings AI switch remains persisted and labeled',()=>{
- assert.match(ui,/<SettingsSwitch id="ai-investigation-switch"/);
+test('Settings AI checkbox remains labeled and connected to persisted state',()=>{
+ assert.match(ui,/<label className="sc-ai-check"><input type="checkbox"/);
  assert.match(ui,/checked=\{aiEnabled\}/);
- assert.match(ui,/onChange=\{changeAiEnabled\}/);
- assert.match(switchControl,/role="switch"/);
- assert.match(switchControl,/aria-checked=\{checked\}/);
+ assert.match(ui,/onChange=\{e=>changeAiEnabled\(e.target.checked\)\}/);
+ assert.match(ui,/Enabled for this credit union/);
+ assert.match(ui,/persistPreference\('ai-enabled',enabled\)/);
 });
 
-test('GL Balance Sign Swap has binary Off as reported and On reverse all, preserving legacy stored behavior',()=>{
- assert.match(ui,/<SettingsSwitch id="gl-sign-swap"/);
- assert.match(ui,/value=>setConvention\(value\?'reverse-all':'natural'\)/);
- assert.match(ui,/sign==='credit-negative'/);
+test('GL sign convention supports all three persisted choices and previews before saving',()=>{
+ const settings=readFileSync(new URL('../src/SettingsConsole.jsx',import.meta.url),'utf8');
+ for(const id of ['natural','reverse-all','credit-negative'])assert.ok(settings.includes("'"+id+"'"));
+ assert.match(settings,/onClick=\{\(\)=>onSave\(draft\)\}/);
+ assert.match(ui,/onSave=\{setConvention\}/);
  const source={records:[{account:'701-0000',cents:-14700},{account:'901-0010',cents:-6500}]};
  assert.equal(normalizeGL(source,'natural')['701-0000'],-147);
  assert.equal(normalizeGL(source,'reverse-all')['701-0000'],147);
  assert.equal(normalizeGL(source,'credit-negative')['701-0000'],-147);
 });
 
-test('Input and Output folder controls are vertical icon pickers',()=>{
- assert.match(styles,/\.folder-config-grid\{display:flex;flex-direction:column/);
- assert.match(ui,/aria-label="Choose input folder"/);
- assert.match(ui,/aria-label="Choose output folder"/);
- assert.doesNotMatch(ui,/▣<\/span> Browse/);
- assert.match(ui,/aria-label="Clear input folder selection"/);
- assert.match(ui,/aria-label="Clear output folder selection"/);
+test('Input and output folder controls expose distinct local actions',()=>{
+ assert.match(ui,/Input folder ·/);
+ assert.match(ui,/Output folder ·/);
+ assert.match(ui,/onClick=\{chooseOutputFolder\}/);
+ assert.match(ui,/onClick=\{clearInputFolder\}/);
+ assert.match(ui,/onClick=\{clearOutputFolder\}/);
+ assert.match(ui,/folder\?checkFolder\(\):chooseFolder\(\)/);
 });
 
 test('Mapping file picker is icon-only; download current mapping control removed',()=>{

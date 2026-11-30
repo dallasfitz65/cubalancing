@@ -3,14 +3,13 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const main=readFileSync(new URL('../src/main.jsx',import.meta.url),'utf8');
 const help=readFileSync(new URL('../src/SectionHelp.jsx',import.meta.url),'utf8');
-test('Settings includes compact Input and Output folder controls with clear icons',()=>{
- for(const label of ['Input Folder','Output Folder'])assert.match(main,new RegExp('>'+label+'<'));
- for(const id of ['abacus-input-folder','abacus-output-folder'])assert.match(main,new RegExp('id="'+id+'"'));
+test('Settings includes separate input and output folder controls with clear actions',()=>{
+ assert.match(main,/Input folder ·/);
+ assert.match(main,/Output folder ·/);
  assert.match(main,/onClick=\{clearInputFolder\}/);
  assert.match(main,/onClick=\{clearOutputFolder\}/);
- assert.match(main,/aria-label="Clear input folder selection"/);
- assert.match(main,/aria-label="Clear output folder selection"/);
- assert.match(main,/Scan input folder/);
+ assert.match(main,/folder\?checkFolder\(\):chooseFolder\(\)/);
+ assert.match(main,/onClick=\{chooseOutputFolder\}/);
 });
 test('Input folder remains scan-only and output folder is saved locally for automatic PDF reports',()=>{
  assert.match(main,/rememberFolder\(handle,folderScope\)/);
@@ -22,9 +21,11 @@ test('Input folder remains scan-only and output folder is saved locally for auto
  assert.match(main,/Consolidated balancing PDFs will be saved here when write permission is granted/);
  assert.match(main,/setFolderConnection\('missing'\)/);
 });
-test('Settings sections provide accessible help dialogs instead of paragraph instructions',()=>{
- for(const title of ['Folder Configuration','AI investigation assistant','GL Balance Sign Swap','Core system','Account mapping','Local workspace'])
+test('Settings provides contextual help and explicit configuration scope',()=>{
+ for(const title of ['Core system','Account mapping','Local workspace'])
   assert.match(main,new RegExp('<SectionHelp title="'+title+'"'));
+ assert.match(main,/Folder access belongs to this browser on this computer/);
+ assert.match(main,/Explains likely causes of out-of-balance items using local rules/);
  assert.match(help,/showModal\(\)/);
  assert.match(help,/ref\.current\?\.close\(\)/);
  assert.match(help,/aria-label=\{'Help: '\+title\}/);

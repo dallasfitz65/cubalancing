@@ -39,7 +39,7 @@ test('Platform Add dialog confirms NCUA name and charter, retains manual demo ov
 });
 test('Backend limits search to platform admins and verifies charter before insert',()=>{
  assert.match(backend,/op==='ncua-search'/);
- assert.match(backend,/if\(user.role!=='admin'\)return reply\(\{error:'Platform administrator required'\},403\)/);
+ assert.match(backend,/if\(!isPlatformOwner\(user\)\)return reply\(\{error:'Platform administrator required'\},403\)/);
  assert.match(backend,/const match=lookup.results.find\(row=>row.charter===charter\)/);
  assert.match(backend,/INSERT INTO abacus_credit_unions\(name,ncua_charter\)/);
  assert.match(migration,/CREATE UNIQUE INDEX IF NOT EXISTS abacus_credit_unions_ncua_charter_unique/);

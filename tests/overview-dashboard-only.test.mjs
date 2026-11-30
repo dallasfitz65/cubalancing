@@ -16,5 +16,5 @@ test('GL details and account sections stay on detail pages',()=>{
 });
 test('automatic processing still runs on Overview without detailed reports',()=>{
  assert.match(main,/page==='overview'&&startupLoaded&&coreSystem==='xp2'&&<div hidden aria-hidden="true">/);
- assert.match(main,/if\(!settingsReady\|\|coreSystem!=='xp2'\|\|page!=='overview'\|\|mode!=='real'\)return/);
+ assert.match(main,/if\(!modulesReady\|\|!allowed\('shares-loans'\)\|\|!settingsReady\|\|coreSystem!=='xp2'\|\|page!=='overview'\|\|mode!=='real'\)return/);
 });

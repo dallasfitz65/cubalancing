@@ -33,7 +33,7 @@ test('new account and tenant membership created atomically',async()=>{
  assert.ok(sql.includes('BEGIN'));assert.ok(sql.includes('COMMIT'));
  assert.ok(sql.some(q=>q.startsWith('INSERT INTO abacus_users')));
  assert.ok(sql.some(q=>q.startsWith('INSERT INTO abacus_user_credit_unions')));
- assert.ok(sql.indexOf('INSERT INTO abacus_users(username,password_hash,role) VALUES($1,$2,$3) RETURNING id,username,role,active')<sql.findIndex(q=>q.startsWith('INSERT INTO abacus_user_credit_unions')));
+ assert.ok(sql.indexOf('INSERT INTO abacus_users(username,password_hash,role,must_change_password) VALUES($1,$2,$3,true) RETURNING id,username,role,active,must_change_password')<sql.findIndex(q=>q.startsWith('INSERT INTO abacus_user_credit_unions')));
 });
 test('inactive or missing institution prevents account creation',async()=>{
  const x=fixture({missing:true});assert.equal((await x.handler(post(valid))).status,404);

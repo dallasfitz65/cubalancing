@@ -26,7 +26,7 @@ Set the function-scoped secret `ABACUS_SETUP_TOKEN` in the deployment environmen
 
 For authenticated tenant workspaces, core-system selection and sign convention synchronize through versioned PostgreSQL settings; institution GL mappings are persisted separately per core system. The existing browser IndexedDB settings and remembered folder handle remain local. The first-login migration preserves previously saved local values. Financial source files remain in the browser, not the central database.
 
-Financial input files, parsed GL balances, variance notes and computed reports remain in browser memory; the authentication backend stores only user credentials (hashed), account metadata, and session hashes. Never upload real financial exports into GitHub, Netlify deployments or the database.
+Financial input files, parsed GL balances, variance notes and computed reports remain in browser memory during reconciliation. The separate authenticated support intake transmits and stores a user-entered problem description, contact email, section, and server-verified account and institution metadata in PostgreSQL. Do not include member data, financial values or credentials in support tickets. Screenshot and file uploads are disabled. Support tickets are readable by the configured platform owner; notification delivery is not implemented. Legacy Netlify form submissions require a separate retention and removal review. Never upload real financial exports into GitHub, Netlify deployments or the database.
 
 ## Core functions
 
@@ -40,4 +40,4 @@ Successful deployment and migration do not by themselves establish that authenti
 
 The default URL is `https://cu-abacus.netlify.app/`. All routes now require server-authenticated ABACUS user sessions. Legacy `?portal=1` links continue to work but the parameter is not required. The SQL tenant and history endpoints have always required authentication.
 
-New credit unions are set up under Settings after signing in. Only hashed source-file fingerprints, balancing summary metadata, and validated mappings are saved centrally; no raw source files or account-level member data are transferred. See `docs/MULTI_TENANT_SETUP.md`.
+New credit unions are set up under Settings after signing in. Only hashed source-file fingerprints, balancing summary metadata, and validated mappings are saved centrally; no raw source files or account-level member data are transferred by the reconciliation workflow. Support text is a separate transmitted workflow and must be redacted as described above. See `docs/MULTI_TENANT_SETUP.md`.

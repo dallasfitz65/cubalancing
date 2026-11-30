@@ -16,11 +16,11 @@ function usernameValid(v){return typeof v==='string'&&/^[a-zA-Z0-9@._+-]{3,100}$
 function passwordValid(v){return typeof v==='string'&&v.length>=12&&v.length<=256;}
 function assertOrigin(req){const origin=req.headers.get('origin');if(origin&&origin!==new URL(req.url).origin)throw Error('Invalid origin');if(req.headers.get('sec-fetch-site')==='cross-site')throw Error('Cross-site request denied');}
 async function readBody(req){if(req.headers.get('content-type')?.split(';')[0]!=='application/json')throw Error('JSON required');const raw=await req.text();if(raw.length>4096)throw Error('Request too large');return JSON.parse(raw);}
-async function currentUser(client,req){const token=tokenFrom(req);if(!/^[a-f0-9]{64}$/.test(token))return null;const {rows}=await client.query(`SELECT u.id,u.username,u.role,u.active FROM abacus_sessions s JOIN abacus_users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.active=true AND u.deleted_at IS NULL`,[hash(token)]);return rows[0]||null;}
+async function currentUser(client,req){const token=tokenFrom(req);if(!/^[a-f0-9]{64}$/.test(token))return null;const {rows}=await client.query(`SELECT u.id,u.username,u.role,u.active,u.must_change_password FROM abacus_sessions s JOIN abacus_users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.active=true AND u.deleted_at IS NULL`,[hash(token)]);return rows[0]||null;}
 const isOwnerId=id=>Boolean(process.env.ABACUS_PLATFORM_OWNER_USER_ID)&&String(id)===String(process.env.ABACUS_PLATFORM_OWNER_USER_ID);
-function publicUser(user){return {id:String(user.id),username:user.username,role:user.role,isPlatformOwner:Boolean(process.env.ABACUS_PLATFORM_OWNER_USER_ID&&String(user.id)===process.env.ABACUS_PLATFORM_OWNER_USER_ID&&user.role==='admin')};}
+function publicUser(user){return {id:String(user.id),username:user.username,role:user.role,mustChangePassword:user.must_change_password===true,isPlatformOwner:Boolean(process.env.ABACUS_PLATFORM_OWNER_USER_ID&&String(user.id)===process.env.ABACUS_PLATFORM_OWNER_USER_ID&&user.role==='admin')};}
 async function startSession(client,user,inTransaction=false){const token=randomBytes(32).toString('hex');await client.query('INSERT INTO abacus_sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval \'8 hours\')',[hash(token),user.id]);if(inTransaction){await client.query("SELECT set_config('abacus.user_id',$1,true)",[String(user.id)]);await insertActivity(client,user.id,'login');}else await insertActivityStandalone(client,user.id,'login');return reply({user:publicUser(user)},200,{'Set-Cookie':cookie(token)});}
-export async function createHandler(req,{database=getDatabase,setupToken=process.env.ABACUS_SETUP_TOKEN}={}){
+export async function createHandler(req,{database=getDatabase,setupToken=process.env.ABACUS_SETUP_TOKEN,clientIp=null}={}){
  let client;
  try{
   const url=new URL(req.url),op=url.searchParams.get('op')||'me';
@@ -32,6 +32,7 @@ export async function createHandler(req,{database=getDatabase,setupToken=process
    const user=await currentUser(client,req);
    if(!user)return reply({error:'Not signed in'},401);
    if(op==='me')return reply({user:publicUser(user)});
+   if(user.must_change_password)return reply({error:'Password change required'},403);
    if(op==='users'&&user.role==='admin'&&isOwnerId(user.id)){
     await client.query('BEGIN');
     try{
@@ -74,16 +75,23 @@ export async function createHandler(req,{database=getDatabase,setupToken=process
    let tx=false;
    try{
     await client.query('BEGIN');tx=true;
-    const found=await client.query('SELECT id,username,password_hash,role,active,failed_attempts,locked_until,COALESCE(locked_until>now(),false) AS locked FROM abacus_users WHERE lower(username)=lower($1) AND deleted_at IS NULL FOR UPDATE',[name]);
+    // Netlify supplies clientIp; never trust a caller-controlled forwarding header.
+    const attemptKey=clientIp?hash(JSON.stringify([name.toLowerCase(),clientIp])):null;
+    let attempt=null;
+    if(attemptKey){
+     await client.query('INSERT INTO abacus_login_attempts(attempt_key) VALUES($1) ON CONFLICT DO NOTHING',[attemptKey]);
+     const attempts=await client.query('SELECT failed_attempts,COALESCE(locked_until>now(),false) AS locked FROM abacus_login_attempts WHERE attempt_key=$1 FOR UPDATE',[attemptKey]);
+     attempt=attempts.rows[0];
+    }
+    const found=await client.query('SELECT id,username,password_hash,role,active,must_change_password FROM abacus_users WHERE lower(username)=lower($1) AND deleted_at IS NULL FOR UPDATE',[name]);
     const user=found.rows[0];
-    if(user?.locked){await client.query('COMMIT');tx=false;return reply({error:'Invalid credentials'},401);}
     const valid=await checkPassword(password,user?.password_hash||UNKNOWN_USER_HASH);
-    if(!user||!user.active){await client.query('COMMIT');tx=false;return reply({error:'Invalid credentials'},401);}
-    if(!valid){
-     await client.query("UPDATE abacus_users SET failed_attempts=CASE WHEN locked_until IS NOT NULL AND locked_until<=now() THEN 1 ELSE COALESCE(failed_attempts,0)+1 END, locked_until=CASE WHEN (CASE WHEN locked_until IS NOT NULL AND locked_until<=now() THEN 1 ELSE COALESCE(failed_attempts,0)+1 END)>=5 THEN now()+interval '15 minutes' ELSE NULL END WHERE id=$1",[user.id]);
+    if(attempt?.locked){await client.query('COMMIT');tx=false;return reply({error:'Invalid credentials'},401);}
+    if(!user||!user.active||!valid){
+     if(attemptKey)await client.query("UPDATE abacus_login_attempts SET failed_attempts=CASE WHEN updated_at<=now()-interval '15 minutes' THEN 1 ELSE failed_attempts+1 END, locked_until=CASE WHEN (CASE WHEN updated_at<=now()-interval '15 minutes' THEN 1 ELSE failed_attempts+1 END)>=5 THEN now()+interval '15 minutes' ELSE NULL END, updated_at=now() WHERE attempt_key=$1",[attemptKey]);
      await client.query('COMMIT');tx=false;return reply({error:'Invalid credentials'},401);
     }
-    await client.query('UPDATE abacus_users SET failed_attempts=0,locked_until=NULL WHERE id=$1',[user.id]);
+    if(attemptKey)await client.query('DELETE FROM abacus_login_attempts WHERE attempt_key=$1',[attemptKey]);
     const response=await startSession(client,user,true);
     await client.query('COMMIT');tx=false;return response;
    }catch(e){if(tx)await client.query('ROLLBACK').catch(()=>{});throw e;}
@@ -93,8 +101,9 @@ export async function createHandler(req,{database=getDatabase,setupToken=process
   if(op==='logout'&&!actor)return reply({ok:true},200,{'Set-Cookie':cookie('',0)});
   if(!actor)return reply({error:'Not signed in'},401);
   if(op==='logout'){const token=tokenFrom(req);await client.query('DELETE FROM abacus_sessions WHERE token_hash=$1',[hash(token)]);await insertActivityStandalone(client,actor.id,'logout');return reply({ok:true},200,{'Set-Cookie':cookie('',0)});}
+  if(actor.must_change_password&&op!=='change-password')return reply({error:'Password change required'},403);
   if(op==='change-password'){
-   if(typeof body.currentPassword!=='string'||typeof body.newPassword!=='string'||!passwordValid(body.newPassword))return reply({error:'Current password and new password (12–256 characters) required'},400);
+   if(typeof body.currentPassword!=='string'||body.currentPassword.length>256||typeof body.newPassword!=='string'||!passwordValid(body.newPassword))return reply({error:'Current password and new password (12–256 characters) required'},400);
    const existing=await client.query('SELECT password_hash FROM abacus_users WHERE id=$1 AND active=true AND deleted_at IS NULL',[actor.id]);
    if(existing.rows.length!==1||!await checkPassword(body.currentPassword,existing.rows[0].password_hash))return reply({error:'Current password is incorrect'},403);
    if(await checkPassword(body.newPassword,existing.rows[0].password_hash))return reply({error:'New password must differ from current password'},400);
@@ -103,7 +112,8 @@ export async function createHandler(req,{database=getDatabase,setupToken=process
    try{
     await client.query('BEGIN');tx=true;
     await client.query("SELECT set_config('abacus.user_id',$1,true)",[String(actor.id)]);
-    await client.query('UPDATE abacus_users SET password_hash=$1,failed_attempts=0,locked_until=NULL,updated_at=now() WHERE id=$2 AND active=true AND deleted_at IS NULL',[encoded,actor.id]);
+    const changed=await client.query('UPDATE abacus_users SET password_hash=$1,must_change_password=false,failed_attempts=0,locked_until=NULL,updated_at=now() WHERE id=$2 AND active=true AND deleted_at IS NULL AND password_hash=$3 RETURNING id',[encoded,actor.id,existing.rows[0].password_hash]);
+    if(changed.rows.length!==1){await client.query('ROLLBACK');tx=false;return reply({error:'Password changed concurrently; sign in again'},409);}
     await client.query('DELETE FROM abacus_sessions WHERE user_id=$1',[actor.id]);
     await insertActivity(client,actor.id,'password_changed');
     await client.query('COMMIT');tx=false;
@@ -124,7 +134,7 @@ export async function createHandler(req,{database=getDatabase,setupToken=process
     if(!union.rows.length){await client.query('ROLLBACK');creating=false;return reply({error:'Credit union not found or inactive'},404);}
     const grantor=await client.query("SELECT role FROM abacus_user_credit_unions WHERE user_id=$1 AND credit_union_id=$2 AND role='admin' AND active=true",[actor.id,body.creditUnionId]);
     if(grantor.rows.length!==1){await client.query('ROLLBACK');creating=false;return reply({error:'Existing credit union administrator membership required to create users'},403);}
-    const created=await client.query('INSERT INTO abacus_users(username,password_hash,role) VALUES($1,$2,$3) RETURNING id,username,role,active',[body.username.trim(),pw,body.role]);
+    const created=await client.query('INSERT INTO abacus_users(username,password_hash,role,must_change_password) VALUES($1,$2,$3,true) RETURNING id,username,role,active,must_change_password',[body.username.trim(),pw,body.role]);
     await client.query('INSERT INTO abacus_user_credit_unions(user_id,credit_union_id,role,active) VALUES($1,$2,$3,true)',[created.rows[0].id,body.creditUnionId,body.institutionRole]);
     await insertActivity(client,actor.id,'user_created',body.creditUnionId,created.rows[0].id,body.institutionRole);
     await client.query('COMMIT');creating=false;
@@ -210,5 +220,8 @@ export async function createHandler(req,{database=getDatabase,setupToken=process
   return reply({error:'Forbidden'},403);
  }catch(error){const invalid=error instanceof SyntaxError||['JSON required','Request too large','Invalid origin','Cross-site request denied'].includes(error?.message);return reply({error:invalid?'Invalid request':'Authentication service unavailable'},invalid?400:503);}finally{client?.release();}
 }
-export default req=>createHandler(req);
+export default (req,context)=>{
+ if(new URL(req.url).searchParams.get('op')==='login'&&!context?.ip)return reply({error:'Authentication service unavailable'},503);
+ return createHandler(req,{clientIp:context?.ip||null});
+};
 export const config={path:'/api/auth',rateLimit:{action:'rate_limit',windowLimit:30,windowSize:60,aggregateBy:['ip','domain']}};

@@ -18,7 +18,7 @@ test('audit authorization is immutable owner ID, never username',()=>{
 test('unknown usernames execute scrypt too',()=>{
  assert.match(auth,/UNKNOWN_USER_HASH/);
  assert.match(auth,/checkPassword\(password,user\?\.password_hash\|\|UNKNOWN_USER_HASH\)/);
- assert.match(auth,/if\(!user\|\|!user\.active\)\{[^}]*return reply/);
+ assert.match(auth,/if\(!user\|\|!user\.active\|\|!valid\)/);
 });
 test('password change reauthenticates, rotates salted hash and revokes all sessions',()=>{
  assert.match(auth,/if\(op==='change-password'\)/);
