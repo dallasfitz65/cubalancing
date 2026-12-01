@@ -139,12 +139,13 @@ export async function createHandler(req,{database=getDatabase,setupToken=process
     await client.query("SELECT set_config('abacus.platform_admin','true',true)");
     const target=await client.query('SELECT id,role FROM abacus_users WHERE id=$1 AND active=true AND deleted_at IS NULL FOR UPDATE',[id]);
     if(target.rows.length!==1){await client.query('ROLLBACK');tx=false;return reply({error:'Active account required'},404);}
-    // Privileged platform accounts retain password authentication; email-only access is a limited pilot.
-    if(email&&target.rows[0].role!=='user'){await client.query('ROLLBACK');tx=false;return reply({error:'Email login is limited to ordinary user accounts'},403);}
+    // Registration is independent of authentication eligibility. The email OTP service
+    // continues to require role='user' at both issuance and verification.
     await client.query('UPDATE abacus_users SET login_email=$1,updated_at=now() WHERE id=$2',[email,id]);
     await client.query('DELETE FROM abacus_email_codes WHERE user_id=$1',[id]);
     await client.query('DELETE FROM abacus_sessions WHERE user_id=$1',[id]);
-    await client.query('COMMIT');tx=false;return reply({ok:true});
+    await insertActivity(client,actor.id,'registered_email_changed',null,id,email?'registered':'removed');
+    await client.query('COMMIT');tx=false;return reply({ok:true,reauthenticationRequired:String(actor.id)===id},200,String(actor.id)===id?{'Set-Cookie':cookie('',0)}:{});
    }catch(e){if(tx)await client.query('ROLLBACK').catch(()=>{});if(e.code==='23505')return reply({error:'Email already assigned'},409);throw e;}
   }
   if(op==='create-user'&&actor.role==='admin'&&isOwnerId(actor.id)){
