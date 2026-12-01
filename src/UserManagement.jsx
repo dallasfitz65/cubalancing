@@ -1,6 +1,8 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {accountAPI} from './Login.jsx';
 import {tenantAPI} from './tenant-api.mjs';
+import './user-actions.css';
+import UserAction from './UserAction.jsx';
 
 export default function UserManagement(){
  const addDialog=useRef(null),accessDialog=useRef(null),platformDialog=useRef(null);
@@ -95,7 +97,13 @@ export default function UserManagement(){
  <div className="table-scroll"><table><thead><tr><th>USERNAME</th><th>REGISTERED EMAIL</th><th>PLATFORM ROLE</th><th>ASSIGNED CREDIT UNIONS</th><th>STATUS</th><th>ACTION</th></tr></thead>
  <tbody>{users.map(u=><tr key={u.id}><td>{u.username}</td><td>{u.login_email||'Not registered'}</td><td>{u.role}</td>
  <td>{u.credit_unions?.length?u.credit_unions.map(c=>c.name+' ('+c.role+')').join(', '):<strong>Not assigned — administrator setup required</strong>}</td>
- <td>{u.active?'Active':'Disabled'}</td><td><div style={{display:'flex',gap:8,alignItems:'center'}}><button type="button" disabled={busy||!u.active||!creditUnions.length||(currentUserId!=null&&String(u.id)===currentUserId)} title={currentUserId!=null&&String(u.id)===currentUserId?'Another authorized institution admin must change your access':'Edit institution access'} onClick={()=>editAccess(u)}>Edit institution access</button>{owner&&u.active&&<button type="button" disabled={busy} onClick={()=>openEmail(u)}>Registered email</button>}{owner&&String(u.id)!==currentUserId&&!u.isPlatformOwner&&<button type="button" disabled={busy||!u.active} onClick={()=>openPlatformRole(u)}>Platform role</button>}<button type="button" disabled={busy} onClick={()=>change(u)}>{u.active?'Disable':'Enable'}</button><button type="button" disabled={busy||u.role==='admin'} title={u.role==='admin'?'Administrators must be deactivated or transferred before removal':'Remove user access without deleting reconciliation history'} onClick={()=>remove(u)} aria-label={'Delete user '+u.username}>Delete user</button></div></td></tr>)}</tbody></table></div>
+ <td>{u.active?'Active':'Disabled'}</td><td><div className="user-row-actions">
+ <UserAction icon="institution" label="Edit institution access" disabled={busy||!u.active||!creditUnions.length||(currentUserId!=null&&String(u.id)===currentUserId)} tooltip={currentUserId!=null&&String(u.id)===currentUserId?'Another authorized institution admin must change your access':'Edit institution access'} onClick={()=>editAccess(u)}/>
+ {owner&&u.active&&<UserAction icon="email" label="Manage registered email" disabled={busy} onClick={()=>openEmail(u)}/>}
+ {owner&&String(u.id)!==currentUserId&&!u.isPlatformOwner&&<UserAction icon="shield" label="Change platform role" disabled={busy||!u.active} onClick={()=>openPlatformRole(u)}/>}
+ <UserAction icon={u.active?'disable':'enable'} label={u.active?'Disable user':'Enable user'} disabled={busy} onClick={()=>change(u)}/>
+ <UserAction icon="delete" label={'Delete user '+u.username} tooltip={u.role==='admin'?'Administrators must be deactivated or transferred before removal':'Delete user'} disabled={busy||u.role==='admin'} onClick={()=>remove(u)}/>
+ </div></td></tr>)}</tbody></table></div>
  <dialog ref={emailDialog} className="tenant-add-dialog"><h2>Manage registered email</h2><form className="tenant-add-form" onSubmit={saveEmail}><p>{emailUser?.username}</p><label>Email address (blank removes registration)<input type="email" value={loginEmail} onChange={e=>setLoginEmail(e.target.value)}/></label><label>Confirm platform owner password<input type="password" required autoComplete="current-password" value={emailOwnerPassword} onChange={e=>setEmailOwnerPassword(e.target.value)}/></label><p>Confirm the mailbox belongs to this user before saving. Platform owners and administrators still require password authentication; registering an email does not enable email-only login for these accounts. Saving revokes affected sessions, including your own if editing your account.</p>{error&&<p role="alert">{error}</p>}<button type="button" disabled={busy} onClick={()=>{setEmailOwnerPassword('');emailDialog.current?.close();}}>Cancel</button><button type="submit" disabled={busy||!emailOwnerPassword}>Save email</button></form></dialog>
  <dialog ref={addDialog} className="tenant-add-dialog" aria-labelledby="add-user-title" onCancel={e=>{if(busy)e.preventDefault();}}>
   <div className="dialog-head"><h2 id="add-user-title">Add User</h2><button type="button" aria-label="Close add user dialog" disabled={busy} onClick={()=>addDialog.current?.close()}>✕</button></div>
