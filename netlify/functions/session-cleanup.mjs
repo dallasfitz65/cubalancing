@@ -6,6 +6,8 @@ export default async function cleanup(){
  try{
   const result=await client.query('DELETE FROM abacus_sessions WHERE expires_at<=now()');
   await client.query("DELETE FROM abacus_login_attempts WHERE updated_at<now()-interval '1 day' AND (locked_until IS NULL OR locked_until<=now())");
+  await client.query('DELETE FROM abacus_email_codes WHERE expires_at<=now()');
+  await client.query("DELETE FROM abacus_email_rate_limits WHERE window_start<now()-interval '1 day'");
   console.log('Expired ABACUS sessions removed:',result.rowCount??0);
   return new Response(null,{status:204});
  }catch(error){

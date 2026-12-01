@@ -33,3 +33,11 @@ export function describeMailError(error){
  if(code==='EMESSAGE')return 'SMTP rejected the message. Check the mail server submission policy.';
  return 'SMTP test failed for an unclassified reason. Ask the mail administrator to check server logs.';
 }
+
+// Internal-only delivery; the caller must resolve the recipient from an enrolled account.
+export async function sendLoginCode(recipient,code,{get=env,createTransport=nodemailer.createTransport}={}){
+ if(!email(recipient)||!/^\d{6}$/.test(code))throw Error('Invalid login message');
+ const c=readMailConfig(get);
+ const transport=createTransport({host:c.host,port:c.port,secure:c.port===465,requireTLS:c.port===587,auth:{user:c.user,pass:c.pass},tls:{rejectUnauthorized:true,minVersion:'TLSv1.2'},connectionTimeout:8000,greetingTimeout:8000,socketTimeout:12000,logger:false,debug:false,disableFileAccess:true,disableUrlAccess:true});
+ try{const info=await transport.sendMail({from:c.from,to:recipient,subject:'Your ABACUS login code',text:'Your ABACUS login code is: '+code+'\n\nIt expires in 5 minutes and can only be used once. If you did not request it, ignore this email.'});if(!info.accepted?.length||info.rejected?.length)throw Error('Delivery rejected');}finally{transport.close();}
+}
