@@ -162,7 +162,8 @@ export async function createHandler(req,{database=getDatabase}={}){
   if(req.method==='POST'&&op==='save-mapping'){
    if(member.rows[0].role!=='admin')return reply({error:'Credit union administrator required'},403);
    const system=incoming?.coreSystem,raw=incoming?.mapping,expected=incoming?.version;
-   if(!['xp2','datasafe'].includes(system)||!Number.isSafeInteger(expected)||expected<0||!raw||typeof raw.name!=='string'||raw.name.length>255||!Array.isArray(raw.entries)||raw.entries.length<1||raw.entries.length>2000)return reply({error:'Invalid mapping upload'},400);
+   if(['datasafe','portico'].includes(system))return reply({error:'GL mapping import is not implemented yet for this core system. Only XP2 is supported.'},400);
+   if(system!=='xp2'||!Number.isSafeInteger(expected)||expected<0||!raw||typeof raw.name!=='string'||raw.name.length>255||!Array.isArray(raw.entries)||raw.entries.length<1||raw.entries.length>2000)return reply({error:'Invalid mapping upload'},400);
    let entries;
    try{entries=validateMaster(raw.entries.map(e=>[e.gl,e.description,'','',e.category,e.code]));}
    catch{return reply({error:'Invalid GL mapping entries'},400);}

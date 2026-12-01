@@ -31,3 +31,11 @@ test('mapping importer offers review, icon picker, and an explicit versioned ten
  assert.match(api,/Credit union administrator required/);
  assert.match(api,/Mapping changed elsewhere; reload before saving/);
 });
+
+test('non-XP2 mapping import renders an unavailable state before the file picker',()=>{
+ const component=readFileSync(new URL('../src/GLMappingImport.jsx',import.meta.url),'utf8');
+ assert.match(component,/if\(coreSystem!=='xp2'\)return/);
+ assert.match(component,/Not implemented yet/);
+ assert.ok(component.indexOf("if(coreSystem!=='xp2')return")<component.indexOf('id="gl-mapping-csv-upload"'));
+ assert.match(component,/if\(coreSystem!=='xp2'\|\|!draft/);
+});

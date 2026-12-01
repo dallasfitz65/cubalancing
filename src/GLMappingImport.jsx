@@ -2,13 +2,14 @@ import React,{useState,useEffect} from 'react';
 import {importMaster} from './master-mapping.mjs';
 import {tenantAPI} from './tenant-api.mjs';
 import SectionHelp from './SectionHelp.jsx';
+import {CORE_SYSTEMS} from './core-profiles.mjs';
 
 export default function GLMappingImport({tenantId,coreSystem,master,version,canSave,onSaved}){
  const [draft,setDraft]=useState(null),[fileName,setFileName]=useState(''),[error,setError]=useState(''),[notice,setNotice]=useState(''),[saving,setSaving]=useState(false);
  useEffect(()=>{setDraft(null);setFileName('');setError('');setNotice('');},[tenantId,coreSystem]);
  async function selectFile(file){
   setDraft(null);setFileName('');setError('');setNotice('');
-  if(!file)return;
+  if(coreSystem!=='xp2'||!canSave||!file)return;
   if(!/\.csv$/i.test(file.name)||file.size<1||file.size>300000) {setError('Choose a nonempty CSV mapping under 300 KB.');return;}
   try{
    const text=await file.text(),entries=importMaster(text);
@@ -17,7 +18,7 @@ export default function GLMappingImport({tenantId,coreSystem,master,version,canS
   }catch(e){setError('Mapping rejected: '+e.message);}
  }
  async function save(){
-  if(!draft||saving||!canSave)return;
+  if(coreSystem!=='xp2'||!draft||saving||!canSave)return;
   if(!window.confirm('Replace the '+coreSystem.toUpperCase()+' mapping for the selected credit union with '+draft.length+' validated entries? This will affect subsequent reconciliations.'))return;
   setSaving(true);setError('');setNotice('');
   try{
@@ -28,6 +29,7 @@ export default function GLMappingImport({tenantId,coreSystem,master,version,canS
   }catch(e){setError('Mapping not saved: '+e.message+'. Reload the credit union mapping if another administrator has changed it.');}
   finally{setSaving(false);}
  }
+ if(coreSystem!=='xp2')return <section className="folder-settings" aria-label="GL mapping CSV import"><div className="section-title-help"><h2>GL account translation / mapping</h2></div><p role="status"><strong>{CORE_SYSTEMS[coreSystem]?.label||coreSystem}: Not implemented yet.</strong> GL mapping imports are currently available only for XP2.</p></section>;
  const groups=draft?Object.entries(draft.reduce((tot,e)=>(tot[e.category]=(tot[e.category]||0)+1,tot),{})):[];
  return <section className="folder-settings" aria-label="GL mapping CSV import">
   <div className="section-title-help">
@@ -55,7 +57,7 @@ export default function GLMappingImport({tenantId,coreSystem,master,version,canS
     <table><thead><tr><th>GL account</th><th>Description</th><th>Category</th><th>Core code</th></tr></thead><tbody>{draft.slice(0,100).map((e,i)=><tr key={i}><td>{e.gl}</td><td>{e.description}</td><td>{e.category}</td><td>{e.code}</td></tr>)}</tbody></table>
    </div>
    {draft.length>100&&<p>Showing the first 100 rows; all {draft.length} validated rows will be saved.</p>}
-   <p><strong>This replaces the current mapping for this credit union and core system only.</strong> Other credit unions and the DataSafe/XP2 counterpart are unchanged.</p>
+   <p><strong>This replaces the current mapping for this credit union and core system only.</strong> Other credit unions and core-system mappings are unchanged.</p>
    <button type="button" className="primary" disabled={saving||!canSave} onClick={save}>{saving?'Saving…':'Save mapping for this credit union'}</button>
    {' '}<button type="button" disabled={saving} onClick={()=>{setDraft(null);setFileName('');setNotice('Import cancelled. Current mapping unchanged.');}}>Cancel</button>
   </div>}
