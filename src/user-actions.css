@@ -1,0 +1,9 @@
+/* Compact, accessible actions scoped to the User Management grid. */
+.user-row-actions {display:flex;align-items:center;gap:6px;white-space:nowrap}
+.user-action-wrap {display:inline-flex;flex:0 0 auto}
+.user-row-actions button.user-action-icon {display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;min-width:38px;min-height:38px;padding:0;border:1px solid #ccd9e7;border-radius:8px;background:#fff;color:#28445f;line-height:1;box-sizing:border-box}
+.user-row-actions button.user-action-icon:not(:disabled):hover {background:#edf4ff;border-color:#8eaddb;color:#1d4ed8}
+.user-row-actions button.user-action-icon:focus-visible {outline:2px solid #2563eb;outline-offset:2px}
+.user-row-actions button.user-action-delete:not(:disabled) {color:#b42318}
+.user-row-actions button.user-action-enable:not(:disabled) {color:#15803d}
+.user-row-actions button.user-action-icon:disabled {opacity:.45;cursor:not-allowed}
