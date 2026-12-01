@@ -4,6 +4,7 @@ import {tenantAPI} from './tenant-api.mjs';
 
 export default function UserManagement(){
  const addDialog=useRef(null),accessDialog=useRef(null),platformDialog=useRef(null);
+ const emailDialog=useRef(null),[emailUser,setEmailUser]=useState(null),[loginEmail,setLoginEmail]=useState(''),[emailOwnerPassword,setEmailOwnerPassword]=useState('');
  const [users,setUsers]=useState([]),[creditUnions,setCreditUnions]=useState([]),[username,setUsername]=useState(''),[password,setPassword]=useState('');
  const [institutionRole,setInstitutionRole]=useState('reconciler'),[creditUnionId,setCreditUnionId]=useState('');
  const [error,setError]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false),[showPassword,setShowPassword]=useState(false);
@@ -65,6 +66,8 @@ export default function UserManagement(){
    setMessage('Platform role changed. The affected user must sign in again.');await refresh();
   }catch(e){setError('Platform role change rejected: '+e.message);}finally{setBusy(false);}
  }
+ function openEmail(user){setEmailUser(user);setLoginEmail(user.login_email||'');setEmailOwnerPassword('');setError('');emailDialog.current?.showModal();}
+ async function saveEmail(e){e.preventDefault();if(busy||!emailUser)return;setBusy(true);setError('');try{await accountAPI('set-login-email',{id:emailUser.id,email:loginEmail.trim(),password:emailOwnerPassword});setEmailOwnerPassword('');emailDialog.current?.close();setMessage('Email enrollment updated. Affected sessions revoked.');await refresh();}catch(e){setError(e.message);}finally{setBusy(false);}}
  async function remove(user){
   if(busy)return;
   if(!window.confirm('Remove '+user.username+' from ABACUS? This disables their login and all credit union assignments. Reconciliation and audit history will be retained.'))return;
@@ -89,10 +92,11 @@ export default function UserManagement(){
   </button>
  </div>
  {!creditUnions.length&&<p role="status">Add an active credit union in Credit Union Management before creating users.</p>}
- <div className="table-scroll"><table><thead><tr><th>USERNAME</th><th>PLATFORM ROLE</th><th>ASSIGNED CREDIT UNIONS</th><th>STATUS</th><th>ACTION</th></tr></thead>
- <tbody>{users.map(u=><tr key={u.id}><td>{u.username}</td><td>{u.role}</td>
+ <div className="table-scroll"><table><thead><tr><th>USERNAME</th><th>LOGIN EMAIL</th><th>PLATFORM ROLE</th><th>ASSIGNED CREDIT UNIONS</th><th>STATUS</th><th>ACTION</th></tr></thead>
+ <tbody>{users.map(u=><tr key={u.id}><td>{u.username}</td><td>{u.login_email||'Not enrolled'}</td><td>{u.role}</td>
  <td>{u.credit_unions?.length?u.credit_unions.map(c=>c.name+' ('+c.role+')').join(', '):<strong>Not assigned — administrator setup required</strong>}</td>
- <td>{u.active?'Active':'Disabled'}</td><td><div style={{display:'flex',gap:8,alignItems:'center'}}><button type="button" disabled={busy||!u.active||!creditUnions.length||(currentUserId!=null&&String(u.id)===currentUserId)} title={currentUserId!=null&&String(u.id)===currentUserId?'Another authorized institution admin must change your access':'Edit institution access'} onClick={()=>editAccess(u)}>Edit institution access</button>{owner&&String(u.id)!==currentUserId&&!u.isPlatformOwner&&<button type="button" disabled={busy||!u.active} onClick={()=>openPlatformRole(u)}>Platform role</button>}<button type="button" disabled={busy} onClick={()=>change(u)}>{u.active?'Disable':'Enable'}</button><button type="button" disabled={busy||u.role==='admin'} title={u.role==='admin'?'Administrators must be deactivated or transferred before removal':'Remove user access without deleting reconciliation history'} onClick={()=>remove(u)} aria-label={'Delete user '+u.username}>Delete user</button></div></td></tr>)}</tbody></table></div>
+ <td>{u.active?'Active':'Disabled'}</td><td><div style={{display:'flex',gap:8,alignItems:'center'}}><button type="button" disabled={busy||!u.active||!creditUnions.length||(currentUserId!=null&&String(u.id)===currentUserId)} title={currentUserId!=null&&String(u.id)===currentUserId?'Another authorized institution admin must change your access':'Edit institution access'} onClick={()=>editAccess(u)}>Edit institution access</button>{owner&&u.role==='user'&&u.active&&<button type="button" disabled={busy} onClick={()=>openEmail(u)}>Login email</button>}{owner&&String(u.id)!==currentUserId&&!u.isPlatformOwner&&<button type="button" disabled={busy||!u.active} onClick={()=>openPlatformRole(u)}>Platform role</button>}<button type="button" disabled={busy} onClick={()=>change(u)}>{u.active?'Disable':'Enable'}</button><button type="button" disabled={busy||u.role==='admin'} title={u.role==='admin'?'Administrators must be deactivated or transferred before removal':'Remove user access without deleting reconciliation history'} onClick={()=>remove(u)} aria-label={'Delete user '+u.username}>Delete user</button></div></td></tr>)}</tbody></table></div>
+ <dialog ref={emailDialog} className="tenant-add-dialog"><h2>Enroll login email</h2><form className="tenant-add-form" onSubmit={saveEmail}><p>{emailUser?.username}</p><label>Verified work email (blank removes enrollment)<input type="email" value={loginEmail} onChange={e=>setLoginEmail(e.target.value)}/></label><label>Confirm platform owner password<input type="password" required autoComplete="current-password" value={emailOwnerPassword} onChange={e=>setEmailOwnerPassword(e.target.value)}/></label><p>Confirm the mailbox belongs to this employee before enrollment. Password rotation requirements remain enforced.</p>{error&&<p role="alert">{error}</p>}<button type="button" disabled={busy} onClick={()=>{setEmailOwnerPassword('');emailDialog.current?.close();}}>Cancel</button><button type="submit" disabled={busy||!emailOwnerPassword}>Save enrollment</button></form></dialog>
  <dialog ref={addDialog} className="tenant-add-dialog" aria-labelledby="add-user-title" onCancel={e=>{if(busy)e.preventDefault();}}>
   <div className="dialog-head"><h2 id="add-user-title">Add User</h2><button type="button" aria-label="Close add user dialog" disabled={busy} onClick={()=>addDialog.current?.close()}>✕</button></div>
   <form className="tenant-add-form" onSubmit={add}>

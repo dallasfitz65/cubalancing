@@ -2,6 +2,7 @@ import {getDatabase} from '@netlify/database';
 import {createHash,randomBytes,scrypt as scryptCallback,timingSafeEqual} from 'node:crypto';
 import {promisify} from 'node:util';
 import {insertActivity,insertActivityStandalone} from './activity-writer.mjs';
+import {otpEnabled,normalizeEmail,requestCode,verifyCode} from './lib/email-login.mjs';
 const scrypt=promisify(scryptCallback), COOKIE='__Host-abacus_session';
 const reply=(obj,status=200,headers={})=>Response.json(obj,{status,headers:{'Cache-Control':'no-store',...headers}});
 const hash=s=>createHash('sha256').update(s).digest('hex');
@@ -28,7 +29,7 @@ export async function createHandler(req,{database=getDatabase,setupToken=process
   if(req.method==='POST')assertOrigin(req);
   const db=database();client=await db.pool.connect();
   if(req.method==='GET'){
-   if(op==='status'){const count=await client.query('SELECT EXISTS(SELECT 1 FROM abacus_users) AS initialized');return reply({needsSetup:!count.rows[0].initialized});}
+   if(op==='status'){const count=await client.query('SELECT EXISTS(SELECT 1 FROM abacus_users) AS initialized');return reply({needsSetup:!count.rows[0].initialized,emailLoginEnabled:otpEnabled()});}
    const user=await currentUser(client,req);
    if(!user)return reply({error:'Not signed in'},401);
    if(op==='me')return reply({user:publicUser(user)});
@@ -38,7 +39,7 @@ export async function createHandler(req,{database=getDatabase,setupToken=process
     try{
      await client.query("SELECT set_config('abacus.user_id',$1,true)",[String(user.id)]);
      await client.query("SELECT set_config('abacus.platform_admin','true',true)");
-     const rows=await client.query(`SELECT u.id,u.username,u.role,u.active,u.created_at,
+     const rows=await client.query(`SELECT u.id,u.username,u.role,u.active,u.created_at,u.login_email,
      COALESCE(json_agg(json_build_object('id',c.id,'name',c.name,'role',m.role)) FILTER(WHERE c.id IS NOT NULL AND m.active=true),'[]'::json) AS credit_unions
      FROM abacus_users u
      LEFT JOIN abacus_user_credit_unions m ON m.user_id=u.id
@@ -51,6 +52,12 @@ export async function createHandler(req,{database=getDatabase,setupToken=process
    return reply({error:'Forbidden'},403);
   }
   const body=await readBody(req);
+  if(op==='email-request'||op==='email-verify'){
+   if(!otpEnabled()||!clientIp)return reply({error:'Email login unavailable'},503);
+   if(req.headers.get('origin')!==url.origin)return reply({error:'Invalid origin'},403);
+   if(op==='email-request')return requestCode({client,body,clientIp,reply});
+   return verifyCode({client,body,clientIp,reply,startSession,tokenFrom,hash});
+  }
   if(op==='bootstrap'){
    if(!setupToken||!secureEqual(body.setupToken,setupToken))return reply({error:'Invalid setup key'},403);
    if(!usernameValid(body.username)||!passwordValid(body.password))return reply({error:'Username must be valid; password must contain 12–256 characters'},400);
@@ -119,6 +126,26 @@ export async function createHandler(req,{database=getDatabase,setupToken=process
     await client.query('COMMIT');tx=false;
     return reply({ok:true,reauthenticationRequired:true},200,{'Set-Cookie':cookie('',0)});
    }catch(error){if(tx)await client.query('ROLLBACK').catch(()=>{});throw error;}
+  }
+  if(op==='set-login-email'&&actor.role==='admin'&&isOwnerId(actor.id)){
+   const id=String(body.id||''),email=body.email===''?null:normalizeEmail(body.email);
+   if(!/^\d{1,20}$/.test(id)||(email===null&&body.email!=='')||typeof body.password!=='string'||body.password.length>256)return reply({error:'Valid user, email and owner password required'},400);
+   const current=await client.query('SELECT password_hash FROM abacus_users WHERE id=$1 AND active=true AND deleted_at IS NULL',[actor.id]);
+   if(current.rows.length!==1||!await checkPassword(body.password,current.rows[0].password_hash))return reply({error:'Owner password verification failed'},403);
+   let tx=false;
+   try{
+    await client.query('BEGIN');tx=true;
+    await client.query("SELECT set_config('abacus.user_id',$1,true)",[String(actor.id)]);
+    await client.query("SELECT set_config('abacus.platform_admin','true',true)");
+    const target=await client.query('SELECT id,role FROM abacus_users WHERE id=$1 AND active=true AND deleted_at IS NULL FOR UPDATE',[id]);
+    if(target.rows.length!==1){await client.query('ROLLBACK');tx=false;return reply({error:'Active account required'},404);}
+    // Privileged platform accounts retain password authentication; email-only access is a limited pilot.
+    if(email&&target.rows[0].role!=='user'){await client.query('ROLLBACK');tx=false;return reply({error:'Email login is limited to ordinary user accounts'},403);}
+    await client.query('UPDATE abacus_users SET login_email=$1,updated_at=now() WHERE id=$2',[email,id]);
+    await client.query('DELETE FROM abacus_email_codes WHERE user_id=$1',[id]);
+    await client.query('DELETE FROM abacus_sessions WHERE user_id=$1',[id]);
+    await client.query('COMMIT');tx=false;return reply({ok:true});
+   }catch(e){if(tx)await client.query('ROLLBACK').catch(()=>{});if(e.code==='23505')return reply({error:'Email already assigned'},409);throw e;}
   }
   if(op==='create-user'&&actor.role==='admin'&&isOwnerId(actor.id)){
    if(!usernameValid(body.username)||!passwordValid(body.password)||body.role!=='user'||!['admin','reconciler','reviewer'].includes(body.institutionRole)||typeof body.creditUnionId!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.creditUnionId))
