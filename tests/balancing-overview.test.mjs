@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildBalancingOverview} from '../src/balancing-overview.mjs';
+import {buildBalancingOverview,overviewDateText} from '../src/balancing-overview.mjs';
 const rows=[{executed:true,branchOnly:false,ok:true},{executed:true,branchOnly:false,ok:true}];
 const gl={timestamp:'2026-11-24T09:00:00Z',sections:[{id:'shares',rows}]};
 const find=(cards,id)=>cards.find(x=>x.id===id);
@@ -118,4 +118,11 @@ test('credit card synthetic data is clearly identified and cannot be confused wi
  assert.match(item.detail,/Synthetic test results/);
  assert.match(item.scope,/Synthetic test only/);
  assert.ok(item.limitations.some(s=>/not independently verified/i.test(s)));
+});
+
+test('missing dates display local today without mutating source dates or status',()=>{
+ const now=new Date(2026,11,1,12);
+ for(const c of buildBalancingOverview()){assert.equal(overviewDateText(c,now),'Today (assumed): 12/01/2026');assert.equal(c.date,null);assert.equal(c.status,'NOT RUN');}
+ assert.equal(overviewDateText({date:'2026-11-30',dateLabel:'Business date'},now),'Business date: 2026-11-30');
+ assert.equal(overviewDateText({date:'Multiple dates',dateLabel:'Source date'},now),'Source date: Multiple dates');
 });

@@ -61,3 +61,8 @@ export function buildBalancingOverview({result=null,draftResult=null,eftResult=n
   enrich(glCard,glRows.map((x,i)=>control([x.gl?'GL '+x.gl:'GL control '+(i+1),x.desc].filter(Boolean).join(' — '),x)),'Mapped general ledger balances compared with core balances.', ['Source business date is not independently verified.',...(mappingIssues?[mappingIssues+' unmapped account type(s) excluded.']:[])],Math.max(0,glFailed-rowFailures)+mappingIssues)
  ];
 }
+
+// Display only: never substitute a verified source or reconciliation date.
+export function overviewDateText(card,now=new Date()){
+ return card.date?card.dateLabel+': '+card.date:'Today (assumed): '+now.toLocaleDateString('en-US',{month:'2-digit',day:'2-digit',year:'numeric'});
+}

@@ -43,7 +43,7 @@ import LoanParticipations from './LoanParticipations.jsx';
 import MortgageServicing from './MortgageServicing.jsx';
 import OutputPdfHistory from './OutputPdfHistory.jsx';
 import {saveConsolidatedPdf,isConsolidatedReady} from './consolidated-report-pdf.mjs';
-import {buildBalancingOverview} from './balancing-overview.mjs';
+import {buildBalancingOverview,overviewDateText} from './balancing-overview.mjs';
 import BalancingAnalyst from './BalancingAnalyst.jsx';
 import ProcessAssistant from './ProcessAssistant.jsx';
 import {sourceRoles,selectSections,requiredRoles,suggestRole,loadedRunRoles} from './workspaces.mjs';
@@ -545,7 +545,7 @@ function App({account,onLogout,onPasswordChanged}){
  </section>}{page==='overview'&&!hasReconciliationResults&&folderConnection==='ready'&&<section className="folder-settings" aria-label="Dashboard awaiting reconciliation results"><h2>Balancing dashboard</h2><p>No completed reconciliation results in this session. ABACUS will populate the dashboard when the saved folder is scanned and supported checks finish. Check Settings → Folder Configuration for missing or unrecognized files.</p><button type="button" onClick={()=>{setJumpToFolder(true);setPage('settings');}}>Review source files</button></section>}{page==='overview'&&<section className="abacus-exec-overview" aria-label="Balancing status by module"><h2>Balancing status <small>Current browser session</small></h2>
  <div className="abacus-exec-grid">{buildBalancingOverview({result:visibleRun||result,draftResult,eftResult,atmResult,achResult,cardResult,participationResult,mortgageResult,unmapped}).filter(k=>allowed(k.id)).map(k=><button key={k.id} type="button" className={"abacus-exec-tile abacus-exec-tile--"+k.accent} onClick={()=>navigateSection(k.id)} aria-label={k.label+": "+k.status+"; open details"}>
   <span className="abacus-exec-tile-label">{k.label}</span><strong className={"abacus-exec-status "+(k.status==='FAIL'?'abacus-status-exception':k.status==='NOT RUN'?'abacus-status-pending':k.status==='PASS'?'abacus-status-passed':'abacus-status-limited')}>{k.status}</strong>
-  <small>{k.counts.Passed} passed · {k.counts.Failed} failed · {k.counts.Unverified} unverified</small>{k.otherIssues>0&&<small>{k.otherIssues} additional issue(s)</small>}<small>{k.date?k.dateLabel+": "+k.date:"Date unavailable"}</small>
+  <small>{k.counts.Passed} passed · {k.counts.Failed} failed · {k.counts.Unverified} unverified</small>{k.otherIssues>0&&<small>{k.otherIssues} additional issue(s)</small>}<small>{overviewDateText(k)}</small>
   <small className="abacus-exec-detail">{k.detail}</small>
  </button>)}</div>
  <p>PASS indicates all configured controls passed. FAIL indicates discrepancies or incomplete verification. NOT RUN means no completed result. These results do not certify full settlement or GL coverage.</p>
