@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto';
 import {validateMaster} from '../../src/master-mapping.mjs';
 import {insertActivity} from './activity-writer.mjs';
 import {searchNCUA} from '../../src/ncua-lookup.mjs';
-import {mailStatus,runMailTest} from './lib/mail-service.mjs';
+import {mailStatus,runMailTest,describeMailError} from './lib/mail-service.mjs';
 
 const reply=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -48,7 +48,7 @@ export async function createHandler(req,{database=getDatabase}={}){
    const claim=await client.query("INSERT INTO abacus_mail_test_limits(owner_id,last_attempt) VALUES($1,now()) ON CONFLICT(owner_id) DO UPDATE SET last_attempt=now() WHERE abacus_mail_test_limits.last_attempt<now()-interval '60 seconds' RETURNING owner_id",[user.id]);
    if(!claim.rows.length)return reply({error:'Wait 60 seconds between email tests'},429);
    await client.query('COMMIT');inTransaction=false;
-   try{return reply(await runMailTest(input.action));}catch{return reply({error:'SMTP test failed. Check server credentials, TLS, and outbound connectivity.'},502);}
+   try{return reply(await runMailTest(input.action));}catch(error){return reply({error:describeMailError(error)},502);}
   }
   if(op==='platform-settings'&&req.method==='GET'){
    if(!isPlatformOwner(user))return reply({error:'Platform administrator required'},403);
