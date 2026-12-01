@@ -20,3 +20,16 @@ export async function runMailTest(action,{get=env,createTransport=nodemailer.cre
   return {ok:true,message:'SMTP server accepted the test message. Check the configured mailbox.'};
  }finally{transport.close();}
 }
+
+ // Only return fixed diagnostic strings; never return raw SMTP responses, credentials, or stack traces.
+export function describeMailError(error){
+ const code=error?.code, command=error?.command, status=error?.responseCode;
+ if(code==='EAUTH'||[534,535].includes(status))return 'SMTP authentication rejected. Verify the mailbox username and password, and whether authenticated SMTP is enabled.';
+ if(['ENOTFOUND','EAI_AGAIN','EDNS'].includes(code))return 'SMTP DNS lookup failed. Verify the mail server hostname.';
+ if(['ETLS','EREQUIRETLS','CERT_HAS_EXPIRED','ERR_TLS_CERT_ALTNAME_INVALID','DEPTH_ZERO_SELF_SIGNED_CERT','SELF_SIGNED_CERT_IN_CHAIN','UNABLE_TO_VERIFY_LEAF_SIGNATURE','UNABLE_TO_GET_ISSUER_CERT_LOCALLY'].includes(code)||command==='STARTTLS')return 'SMTP TLS negotiation or certificate validation failed. Verify the server certificate and STARTTLS support. TLS verification remains enabled.';
+ if(code==='ETIMEDOUT'||code==='ESOCKET'&&command==='CONN')return 'SMTP connection timed out or was interrupted. Check outbound TCP port access from Netlify and mail server firewall rules.';
+ if(code==='ECONNREFUSED'||code==='ECONNECTION')return 'SMTP connection could not be established. Verify hostname, port, and mail server firewall.';
+ if(code==='EENVELOPE'||[550,551,553].includes(status))return 'SMTP rejected the sender or recipient. Verify mailbox and sender authorization.';
+ if(code==='EMESSAGE')return 'SMTP rejected the message. Check the mail server submission policy.';
+ return 'SMTP test failed for an unclassified reason. Ask the mail administrator to check server logs.';
+}
