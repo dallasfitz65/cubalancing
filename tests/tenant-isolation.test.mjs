@@ -117,3 +117,14 @@ test('folder handle stays local while only folder name is synchronized',()=>{
  assert.ok(jsx.includes('rememberFolder(handle,folderScope)'));
  assert.ok(jsx.includes('Folder access belongs to this browser on this computer.'));
 });
+
+test('DataSafe and Portico mapping imports are rejected before database writes',async()=>{
+ const mapping={name:'Institution mapping',entries:[{gl:'901-0010',description:'Regular Shares',category:'Shares',code:'PS'}]};
+ for(const coreSystem of ['datasafe','portico']){
+  const f=fixture({membership:{role:'admin'}});
+  const response=await f.handler(post('save-mapping',{tenantId:A,coreSystem,mapping,version:0}));
+  assert.equal(response.status,400);
+  assert.match((await response.json()).error,/not implemented yet/);
+  assert.ok(!f.queries.some(q=>/^(INSERT INTO|UPDATE) abacus_tenant_mappings/.test(q.sql)));
+ }
+});
