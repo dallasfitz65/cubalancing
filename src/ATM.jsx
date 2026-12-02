@@ -1,3 +1,4 @@
+import {ReportKpis,ReportStatus,checkKpis,reportMoney} from './ReportPresentation.jsx';
 import React,{useState,useEffect,useRef} from 'react';
 import {answerAtmQuestion} from './atm-assistant.mjs';
 
@@ -78,14 +79,12 @@ export default function ATM({files={},onReview,aiEnabled=false,autoRun=false,ini
     {!report&&!error&&<p className="atm-source-readiness" role="status">{ready?(busy?'Validating ATM source files…':'ATM sources loaded. Validating balancing controls.'):'Waiting for ATM source files from the saved input folder. Configure or scan the folder under Settings → Folder Configuration. All four ATM CSV reports are required.'}</p>}
     
     {error&&<p className="error" role="alert">{error}</p>}
-    {report&&<article className="draft-report">
+    {report&&<article className="draft-report shared-report">
       
       <p><strong>Terminal: {report.terminal}</strong> · Business date: {report.date} · {report.approvedCount} approved withdrawals · Cash dispensed: <strong>{money(report.dispensed)}</strong></p>
-      <div className="atm-stats">
-        {[['Expected ATM cash',report.expected],['Physical cash',report.counted],['GL ATM cash',report.glCash],['Net settlement',report.settled]].map(([label,value])=><div className="atm-stat" key={label}><small>{label}</small><strong>{money(value)}</strong></div>)}
-      </div>
+      <ReportKpis items={[...checkKpis(report.checks),{label:"EXPECTED ATM CASH",value:money(report.expected)},{label:"PHYSICAL CASH",value:money(report.counted)},{label:"GL ATM CASH",value:money(report.glCash)},{label:"NET SETTLEMENT",value:money(report.settled)}]}/>
       <h3>Balancing controls</h3>
-      <div className="table-scroll"><table><thead><tr><th>CONTROL</th><th>EXPECTED</th><th>ACTUAL</th><th>VARIANCE</th><th>STATUS</th></tr></thead><tbody>{report.checks.map(check=><tr key={check.name} className={check.ok?'':'exception'}><td>{check.name}</td><td>{money(check.source)}</td><td>{money(check.actual)}</td><td>{money(check.variance)}</td><td>{check.ok?'Balanced':'Exception'}</td></tr>)}</tbody></table></div>
+      <div className="table-scroll"><table><thead><tr><th>CONTROL</th><th>EXPECTED</th><th>ACTUAL</th><th>VARIANCE</th><th>STATUS</th></tr></thead><tbody>{report.checks.map(check=><tr key={check.name} className={check.ok?'':'exception'}><td>{check.name}</td><td>{money(check.source)}</td><td>{money(check.actual)}</td><td>{money(check.variance)}</td><td><ReportStatus ok={check.ok}/></td></tr>)}</tbody></table></div>
       <h3>Cash proof</h3><p>Beginning {money(report.beginning)} + replenishments {money(report.loaded)} − cash removed {money(report.removed)} − approved withdrawals {money(report.dispensed)} = expected {money(report.expected)}.</p>
       <button type="button" onClick={()=>setDetail(v=>!v)}>{detail?'Hide':'Show'} transaction detail</button>
       {detail&&<div className="table-scroll"><table><thead><tr><th>TRACE</th><th>TYPE</th><th>STATUS</th><th>DISPENSED</th></tr></thead><tbody>{report.tx.map(t=><tr key={t.trace_id}><td>{t.trace_id}</td><td>{t.type}</td><td>{t.status}</td><td>{money(amount(t,'cash_dispensed'))}</td></tr>)}</tbody></table></div>}
