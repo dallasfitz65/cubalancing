@@ -1,0 +1,5 @@
+import React from 'react';
+export const reportMoney=v=>Number.isFinite(v)?(v/100).toLocaleString('en-US',{style:'currency',currency:'USD'}):'—';
+export function ReportKpis({items}){return <div className="html-report-overview shared-report-overview"><div className="html-stat-grid">{items.map(({label,value,hint,tone})=><div className="html-stat-card" key={label}><small>{label}</small><strong className={tone==='good'?'green':tone==='bad'?'shared-report-bad':''}>{value}</strong>{hint&&<span>{hint}</span>}</div>)}</div></div>;}
+export function checkKpis(checks=[]){const passed=checks.filter(c=>c.ok===true||c.status==='matched').length;const failed=checks.filter(c=>c.ok===false||c.status==='exception').length;return [{label:'CHECKS',value:checks.length,hint:'configured controls'},{label:'PASSED',value:passed,tone:passed?'good':undefined,hint:'checks passed'},{label:'EXCEPTIONS',value:failed,tone:failed?'bad':undefined,hint:'failed controls'}];}
+export function ReportStatus({ok}){return <span className={ok===true?'html-status-good':ok===false?'html-status-bad':'shared-report-unverified'}>{ok===true?'PASS':ok===false?'FAIL':'Not verified'}</span>;}
