@@ -645,3 +645,26 @@ aside nav .nav-files .file .file-status{font-size:12px}
 .abacus-sidebar-footer button:hover{background:#24496c;color:#fff}
 @media(max-width:720px){.app>aside.abacus-compact-sidebar{width:220px;flex:0 0 220px;padding:12px 9px}}
 @media print{.app>aside.abacus-compact-sidebar{display:none!important}}
+
+/* Shared module report styling mirrors the GL report without changing its layout. */
+.shared-report .shared-report-overview{margin:12px 0 20px;padding:14px}
+.shared-report .shared-report-overview .html-stat-grid{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.shared-report .shared-report-overview .html-stat-card{padding:14px 16px;background:#fff}
+.shared-report .shared-report-overview .html-stat-card strong{font-size:clamp(20px,2.2vw,29px);white-space:normal;overflow-wrap:anywhere;margin:9px 0 4px}
+.shared-report .html-stat-card .shared-report-bad{color:#be3434}
+.shared-report h3{margin:22px 0 0;padding:14px 16px;border:1px solid #dbe2eb;border-bottom:0;border-radius:9px 9px 0 0;background:#fff;color:#102442;font-size:17px;font-weight:700}
+.shared-report table{border-collapse:collapse;width:100%;background:#fff;font-variant-numeric:tabular-nums}
+.shared-report table th{background:#f0f2f6;color:#526479;font-size:11px;font-weight:700;letter-spacing:.035em;padding:13px 12px}
+.shared-report table td{padding:13px 12px;border-bottom:1px solid #dae1eb}
+.shared-report table td:first-child,.shared-report table th:first-child{text-align:left}
+.shared-report table td:not(:first-child),.shared-report table th:not(:first-child){text-align:right}
+.shared-report table tbody tr:nth-child(even):not(.exception){background:#f8fafc}
+.shared-report table tbody tr.exception{background:#fff1f1}
+.shared-report .html-status-good,.shared-report .html-status-bad{font-size:11px;padding:5px 8px;white-space:nowrap}
+.shared-report-unverified{font-size:11px;color:#765411;background:#fff0da;border-radius:5px;padding:5px 8px;display:inline-block}
+.shared-report .draft-final{font-weight:750;background:#f0f2f6}
+.shared-report .table-scroll{border:1px solid #dbe2eb;border-radius:0 0 8px 8px;overflow:auto}
+.shared-report .draft-summary,.shared-report .draft-journal{border:1px solid #dbe2eb}
+.shared-report .draft-summary th{font-size:12px;letter-spacing:0;text-transform:none;text-align:left}
+.shared-report .draft-dates{margin:10px 0}
+@media print{.shared-report .shared-report-overview,.shared-report h3{break-inside:avoid}.shared-report table thead{display:table-header-group}}
