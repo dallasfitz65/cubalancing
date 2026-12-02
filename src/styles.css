@@ -622,7 +622,7 @@ aside nav .nav-files .file .file-status{font-size:12px}
 @media print{.abacus-module-heading{break-inside:avoid;border:0;padding:0}.abacus-module-icon{display:none!important}}
 
 /* Compact sidebar matching the approved visual reference; workspace unchanged. */
-.app>aside.abacus-compact-sidebar{width:242px;flex:0 0 242px;padding:16px 12px 12px;background:#10263d;gap:0;min-height:0}
+.app>aside.abacus-compact-sidebar{width:280px;flex:0 0 280px;padding:16px 12px 12px;background:#10263d;gap:0;min-height:0}
 .app>aside.abacus-compact-sidebar .brand{padding:0 4px;flex-shrink:0;margin:0;min-height:0}
 .app>aside.abacus-compact-sidebar .abacus-brand-logo{width:100%;max-width:200px;height:auto}
 .app>aside.abacus-compact-sidebar .abacus-sidebar-subtitle{font-size:10px;letter-spacing:.35px;text-align:left;margin:7px 4px 8px;color:#adbed0;font-weight:500;padding-bottom:12px;border-bottom:1px solid #34495d}
