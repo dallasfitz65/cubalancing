@@ -1,3 +1,4 @@
+import {verifyDatabase} from './lib/verify-database.mjs';
 import {getDatabase} from '@netlify/database';
 import {createHash,randomBytes,scrypt as scryptCallback,timingSafeEqual} from 'node:crypto';
 import {promisify} from 'node:util';
@@ -109,6 +110,19 @@ export async function createHandler(req,{database=getDatabase,setupToken=process
   if(!actor)return reply({error:'Not signed in'},401);
   if(op==='logout'){const token=tokenFrom(req);await client.query('DELETE FROM abacus_sessions WHERE token_hash=$1',[hash(token)]);await insertActivityStandalone(client,actor.id,'logout');return reply({ok:true},200,{'Set-Cookie':cookie('',0)});}
   if(actor.must_change_password&&op!=='change-password')return reply({error:'Password change required'},403);
+  if(op==='verify-live-db'){
+   if(actor.role!=='admin'||!isOwnerId(actor.id)||req.headers.get('origin')!==url.origin)return reply({error:'Configured platform owner required'},403);
+   if(typeof body.password!=='string'||!body.password.length||body.password.length>256)return reply({error:'Owner password required'},400);
+   const current=await client.query('SELECT password_hash FROM abacus_users WHERE id=$1 AND active=true AND deleted_at IS NULL',[actor.id]);
+   if(current.rows.length!==1||!await checkPassword(body.password,current.rows[0].password_hash)){
+    await insertActivityStandalone(client,actor.id,'database_security_denied');
+    return reply({error:'Owner password verification failed'},403);
+   }
+   await insertActivityStandalone(client,actor.id,'database_security_started');
+   const report=await verifyDatabase(client);
+   await insertActivityStandalone(client,actor.id,'database_security_completed',null,null,report.status);
+   return reply(report);
+  }
   if(op==='change-password'){
    if(typeof body.currentPassword!=='string'||body.currentPassword.length>256||typeof body.newPassword!=='string'||!passwordValid(body.newPassword))return reply({error:'Current password and new password (12–256 characters) required'},400);
    const existing=await client.query('SELECT password_hash FROM abacus_users WHERE id=$1 AND active=true AND deleted_at IS NULL',[actor.id]);
