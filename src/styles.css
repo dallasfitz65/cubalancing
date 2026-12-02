@@ -668,3 +668,18 @@ aside nav .nav-files .file .file-status{font-size:12px}
 .shared-report .draft-summary th{font-size:12px;letter-spacing:0;text-transform:none;text-align:left}
 .shared-report .draft-dates{margin:10px 0}
 @media print{.shared-report .shared-report-overview,.shared-report h3{break-inside:avoid}.shared-report table thead{display:table-header-group}}
+
+/* Compact financial report typography: currency values remain on one line.
+   Reflow cards based on available space rather than splitting monetary amounts. */
+.html-report-overview .html-stat-grid,
+.shared-report .shared-report-overview .html-stat-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:10px}
+.html-report-overview .html-stat-card,
+.shared-report .shared-report-overview .html-stat-card{padding:12px 14px;min-width:0;container-type:inline-size}
+.html-report-overview .html-stat-card small,
+.shared-report .shared-report-overview .html-stat-card small{font-size:12px;line-height:1.3;letter-spacing:.45px}
+.html-report-overview .html-stat-card strong,
+.shared-report .shared-report-overview .html-stat-card strong{font-size:22px;font-size:clamp(15px,11cqi,22px);line-height:1.2;letter-spacing:-.35px;white-space:nowrap;overflow-wrap:normal;word-break:normal;margin:9px 0 5px;font-variant-numeric:tabular-nums}
+.html-report-overview .html-stat-card span{font-size:11px;line-height:1.35}
+.shared-report table th,.html-report-table th{font-size:11px;padding:11px 10px}
+.shared-report table td,.html-report-table td{font-size:13px;padding:12px 10px}
+@media(max-width:650px){.html-report-overview .html-stat-grid,.shared-report .shared-report-overview .html-stat-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr))}}
