@@ -1,4 +1,4 @@
-import {getDatabase} from '@netlify/database';
+import {getRuntimeDatabase} from './lib/runtime-database.mjs';
 import {createHash} from 'node:crypto';
 const response=(v,status=200)=>Response.json(v,{status,headers:{'Cache-Control':'no-store'}});
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -10,7 +10,7 @@ async function session(client,req){
  const result=await client.query("SELECT u.id,u.username,u.role FROM abacus_sessions s JOIN abacus_users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.active=true AND u.deleted_at IS NULL AND u.must_change_password=false",[digest]);
  return result.rows[0]||null;
 }
-export async function createHandler(req,{database=getDatabase}={}){
+export async function createHandler(req,{database=getRuntimeDatabase}={}){
  if(req.method!=='GET')return response({error:'Method not allowed'},405);
  let client,tx=false;
  try{

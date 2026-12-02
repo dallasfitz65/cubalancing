@@ -1,4 +1,4 @@
-import {getDatabase} from '@netlify/database';
+import {getRuntimeDatabase} from './lib/runtime-database.mjs';
 import {createHash,randomBytes,scrypt as scryptCallback,timingSafeEqual} from 'node:crypto';
 import {promisify} from 'node:util';
 
@@ -13,7 +13,7 @@ const originAllowed=req=>{
  const origin=req.headers.get('origin');
  return (!origin||origin===new URL(req.url).origin)&&req.headers.get('sec-fetch-site')!=='cross-site';
 };
-export async function createHandler(req,{database=getDatabase,recoveryHash=process.env.ABACUS_RECOVERY_TOKEN_HASH}={}){
+export async function createHandler(req,{database=getRuntimeDatabase,recoveryHash=process.env.ABACUS_RECOVERY_TOKEN_HASH}={}){
  if(req.method!=='POST')return respond({error:'Method not allowed'},405);
  if(!originAllowed(req)||req.headers.get('content-type')?.split(';')[0]!=='application/json')return respond({error:'Invalid request'},400);
  let data;

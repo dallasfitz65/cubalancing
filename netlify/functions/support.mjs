@@ -1,9 +1,9 @@
-import {getDatabase} from '@netlify/database';
+import {getRuntimeDatabase} from './lib/runtime-database.mjs';
 import {createHash} from 'node:crypto';
 const reply=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const sections=new Set(['Shares, Loans and Cash','Share Drafts','EFT','ATM Balancing','ACH','Credit Card Balancing','Loan Participation','Mortgage Servicing','Settings / Login','Balancing History / PDF','Other']);
-export async function createHandler(req,{database=getDatabase}={}){
+export async function createHandler(req,{database=getRuntimeDatabase}={}){
  let client,tx=false;
  try{
   if(!['GET','POST'].includes(req.method))return reply({error:'Method not allowed'},405);

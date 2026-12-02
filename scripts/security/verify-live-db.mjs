@@ -1,13 +1,13 @@
 // Run in a trusted operator shell with the SAME database connection used by runtime.
 // Read-only: no DML, DDL, user creation, or public diagnostic endpoint.
-import {getDatabase} from '@netlify/database';
+import {getRuntimeDatabase} from '../../netlify/functions/lib/runtime-database.mjs';
+import {checkRuntimeRole} from '../../netlify/functions/lib/runtime-role-check.mjs';
 
 const results=[];
 const record=(name,status,detail)=>{results.push({name,status,detail});process.stdout.write(status+' '+name+(detail?' — '+detail:'')+'\n');};
 const assert=(condition,message)=>{if(!condition)throw Error(message);};
 const flags={role:false,rls:false,isolation:false,connection:false,coverage:false};
-const app=getDatabase();
-const client=await app.pool.connect();
+let app,client;
 async function tx(fn){
  await client.query('BEGIN');
  try{
@@ -18,22 +18,18 @@ async function tx(fn){
 }
 const requiredTables=['abacus_credit_unions','abacus_user_credit_unions','abacus_tenant_settings','abacus_tenant_mappings','abacus_reconciliation_runs'];
 try{
- const role=await tx(async()=>{
-  const r=await client.query("SELECT current_user AS role, rolsuper, rolbypassrls FROM pg_roles WHERE rolname=current_user");
-  assert(r.rows.length===1,'No runtime role returned');
-  return r.rows[0];
- });
- if(role.rolsuper||role.rolbypassrls)record('Runtime database role','FAIL','Application connection can bypass RLS');
- else {record('Runtime database role','PASS','Not superuser or BYPASSRLS');flags.role=true;}
+ app=getRuntimeDatabase();
+ client=await app.pool.connect();
+ await tx(()=>checkRuntimeRole(client));
+ record('Runtime database role','PASS','Dedicated login with no ownership, DDL, privileged attributes or inherited roles');flags.role=true;
 
  await tx(async()=>{
-  const r=await client.query("SELECT c.relname,c.relrowsecurity,c.relforcerowsecurity,pg_get_userbyid(c.relowner) AS owner FROM pg_class c WHERE c.relname = ANY($1::text[]) AND c.relnamespace = 'public'::regnamespace",[requiredTables]);
+  const r=await client.query("SELECT c.relname,c.relrowsecurity,c.relforcerowsecurity FROM pg_class c WHERE c.relname = ANY($1::text[]) AND c.relnamespace = 'public'::regnamespace",[requiredTables]);
   // The explicit table-name loop avoids confusing an absent table with a passing policy check.
   const seen=new Map(r.rows.map(x=>[x.relname,x]));
   for(const name of requiredTables){
    const item=seen.get(name);
    if(!item||!item.relrowsecurity||!item.relforcerowsecurity)throw Error('RLS missing/not forced on '+name);
-   if(item.owner===role.role)throw Error('Runtime connection owns protected table '+name+'; use a separate least-privilege app role');
   }
  });
  flags.rls=true;record('Tenant table RLS','PASS','All five baseline tables have ENABLE and FORCE RLS');
@@ -79,11 +75,11 @@ try{
   else {flags.coverage=true;record('Tenant data coverage','PASS','At least one populated tenant A data table was checked');}
  }
 }catch(e){
- record('Security verification','FAIL',e.message);
+ record('Security verification','FAIL',e.code?'A database query failed (SQLSTATE '+e.code+')':e.message);
  process.exitCode=1;
 }finally{
- client.release();
- await app.pool.end();
+ client?.release();
+ await app?.pool.end();
 }
 if(!flags.role||!flags.rls||!flags.isolation||!flags.connection||!flags.coverage){
  process.stdout.write('Security verification incomplete: production RLS enforcement is NOT certified.\n');

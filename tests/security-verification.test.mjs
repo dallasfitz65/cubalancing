@@ -36,9 +36,14 @@ test('tenant-isolated tables declare ENABLE and FORCE RLS in migrations',()=>{
  }
 });
 
-test('runtime functions rely on Netlify database connection (live role still requires verification)',()=>{
- assert.match(tenant,/getDatabase/);
- assert.match(auth,/getDatabase/);
+test('all database-backed functions and the CLI use the dedicated runtime connector',()=>{
+ for(const name of ['auth','tenants','admin-recovery','support','platform-activity','session-cleanup']){
+  const handler=read(`netlify/functions/${name}.mjs`);
+  assert.match(handler,/from '.\/lib\/runtime-database\.mjs'/,name);
+  assert.doesNotMatch(handler,/@netlify\/database|NETLIFY_DB_URL/,name);
+ }
+ assert.match(read('scripts/security/verify-live-db.mjs'),/getRuntimeDatabase\(\)/);
+ assert.match(read('netlify/functions/lib/runtime-database.mjs'),/getDatabase\(\{connectionString:/);
 });
 
 test('login and tenant APIs require server-authenticated sessions',()=>{
@@ -50,8 +55,10 @@ test('login and tenant APIs require server-authenticated sessions',()=>{
 
 test('do not treat static RLS inspection as proof of production enforcement',()=>{
  const script=read('scripts/security/verify-live-db.mjs');
- assert.match(script,/rolbypassrls/);
- assert.match(script,/rolsuper/);
+ const roleCheck=read('netlify/functions/lib/runtime-role-check.mjs');
+ assert.match(roleCheck,/rolbypassrls/);
+ assert.match(roleCheck,/rolsuper/);
+ assert.match(script,/checkRuntimeRole\(client\)/);
  assert.match(script,/row_security/);
  assert.match(script,/SET TRANSACTION READ ONLY/);
  assert.match(script,/verification incomplete/i);
