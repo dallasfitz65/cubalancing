@@ -113,15 +113,26 @@ export async function createHandler(req,{database=getDatabase,setupToken=process
   if(op==='verify-live-db'){
    if(actor.role!=='admin'||!isOwnerId(actor.id)||req.headers.get('origin')!==url.origin)return reply({error:'Configured platform owner required'},403);
    if(typeof body.password!=='string'||!body.password.length||body.password.length>256)return reply({error:'Owner password required'},400);
-   const current=await client.query('SELECT password_hash FROM abacus_users WHERE id=$1 AND active=true AND deleted_at IS NULL',[actor.id]);
-   if(current.rows.length!==1||!await checkPassword(body.password,current.rows[0].password_hash)){
-    await insertActivityStandalone(client,actor.id,'database_security_denied');
-    return reply({error:'Owner password verification failed'},403);
+   let stage='password verification';
+   try{
+    const current=await client.query('SELECT password_hash FROM abacus_users WHERE id=$1 AND active=true AND deleted_at IS NULL',[actor.id]);
+    if(current.rows.length!==1||!await checkPassword(body.password,current.rows[0].password_hash)){
+     stage='denied-attempt audit';
+     await insertActivityStandalone(client,actor.id,'database_security_denied');
+     return reply({error:'Owner password verification failed'},403);
+    }
+    stage='start audit';
+    await insertActivityStandalone(client,actor.id,'database_security_started');
+    stage='read-only verification';
+    const report=await verifyDatabase(client);
+    stage='completion audit';
+    await insertActivityStandalone(client,actor.id,'database_security_completed',null,null,report.status);
+    return reply(report);
+   }catch(error){
+    const code=/^[0-9A-Z]{5}$/.test(String(error?.code||''))?error.code:'UNKNOWN';
+    console.error('Database security diagnostic failed',stage,code);
+    return reply({error:'Database security check stopped at '+stage+' ('+code+'). No certification issued.'},503);
    }
-   await insertActivityStandalone(client,actor.id,'database_security_started');
-   const report=await verifyDatabase(client);
-   await insertActivityStandalone(client,actor.id,'database_security_completed',null,null,report.status);
-   return reply(report);
   }
   if(op==='change-password'){
    if(typeof body.currentPassword!=='string'||body.currentPassword.length>256||typeof body.newPassword!=='string'||!passwordValid(body.newPassword))return reply({error:'Current password and new password (12–256 characters) required'},400);
