@@ -1,9 +1,10 @@
+import {buildBalancingOverview} from './balancing-overview.mjs';
 import {defaultModules} from './module-registry.mjs';
 // Single local PDF covering every ABACUS reconciliation module; no network upload.
 import {PDFDocument,StandardFonts,rgb} from 'pdf-lib';
 
 const clean=v=>String(v??'').replace(/[^\x20-\x7e]/g,'?');
-const dollars=v=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(Number(v||0)/100);
+const dollars=v=>typeof v==='number'&&Number.isFinite(v)?new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(v/100):'N/A';
 const roles={
  gl:['gl'],shares:['svst'],loans:['lnst'],cash:['cobd'],
  drafts:['sdps','sdre','sdrt'],eft:['eftday','eftstar','eftatm','eftrejects','eftteller','eftgl'],
@@ -28,11 +29,14 @@ export async function buildConsolidatedPdf({
  enabledModules=defaultModules(),generatedAt=new Date()
 }){
  const pdf=await PDFDocument.create(),regular=await pdf.embedFont(StandardFonts.Helvetica),bold=await pdf.embedFont(StandardFonts.HelveticaBold);
- const W=612,H=792,L=40,R=572;
+ const W=792,H=612,L=34,R=758;
+ const navy=rgb(.063,.141,.259),muted=rgb(.33,.40,.49),rule=rgb(.85,.88,.92),pale=rgb(.94,.95,.97),green=rgb(.07,.42,.24),red=rgb(.67,.20,.20),amber=rgb(.55,.37,.08);
+ const overview=buildBalancingOverview({result,draftResult,eftResult,atmResult,achResult,cardResult,participationResult,mortgageResult,unmapped:result?.unmapped||[]}).filter(c=>enabledModules.includes(c.id));
  let page,y;
  const openPage=()=>{
   page=pdf.addPage([W,H]);y=H-38;
-  page.drawText('ABACUS | CONSOLIDATED RECONCILIATION',{x:L,y,font:bold,size:12,color:rgb(.08,.22,.38)});
+  page.drawText('CU | ABACUS',{x:L,y,font:bold,size:20,color:navy});
+  page.drawText('CONSOLIDATED BALANCING REPORT',{x:L+155,y:y+2,font:regular,size:11,color:muted});
   y-=22;page.drawLine({start:{x:L,y},end:{x:R,y},thickness:1,color:rgb(.7,.75,.8)});y-=24;
  };
  const write=(text,{size=9,heavy=false,indent=0,gap=14}={})=>{
@@ -47,7 +51,18 @@ export async function buildConsolidatedPdf({
   }
   if(!clean(text).length)y-=gap;
  };
- const section=title=>{if(y<120)openPage();y-=9;write(title,{size:11,heavy:true,gap:19});};
+ const section=title=>{if(y<120)openPage();y-=8;page.drawRectangle({x:L,y:y-8,width:R-L,height:24,color:navy});page.drawText(clean(title),{x:L+9,y,font:bold,size:11,color:rgb(1,1,1)});y-=27;};
+ const wrapCell=(value,width,font,size)=>{let rest=clean(value),lines=[];while(rest.length){let n=rest.length;while(n>1&&font.widthOfTextAtSize(rest.slice(0,n),size)>width)n--;if(n<rest.length){const split=rest.lastIndexOf(' ',n);if(split>n/2)n=split;}lines.push(rest.slice(0,n));rest=rest.slice(n).trimStart();}return lines.length?lines:[''];};
+ const table=(headers,widths,rows,{right=[],statusCol=-1}={})=>{
+  const draw=(cells,heading=false,index=0)=>{const font=heading?bold:regular,size=heading?8:9;const lines=cells.map((v,i)=>wrapCell(v,widths[i]-14,font,size));const height=Math.max(25,lines.reduce((n,a)=>Math.max(n,a.length),1)*12+12);
+   if(!heading&&y-height<55){openPage();draw(headers,true);}
+   const top=y+8;page.drawRectangle({x:L,y:top-height,width:R-L,height,color:heading?pale:index%2?rgb(.98,.985,.99):rgb(1,1,1)});
+   let x=L;lines.forEach((ls,i)=>{const v=clean(cells[i]);const color=heading?muted:i===statusCol?(/^(PASS|BALANCED|MATCHED)$/.test(v)?green:/^(FAIL|EXCEPTION)$/.test(v)?red:amber):navy;ls.forEach((line,j)=>{const offset=right.includes(i)?Math.max(7,widths[i]-7-font.widthOfTextAtSize(line,size)):7;page.drawText(line,{x:x+offset,y:top-14-j*12,font,size,color});});x+=widths[i];});
+   page.drawLine({start:{x:L,y:top-height},end:{x:R,y:top-height},color:rule,thickness:.6});y-=height;
+  };
+  if(y<105)openPage();draw(headers,true);rows.forEach((r,i)=>draw(r,false,i));y-=9;
+ };
+ const controls=(items)=>table(['CONTROL','EXPECTED / SOURCE','ACTUAL','VARIANCE','STATUS'],[300,110,110,110,94],items.map(c=>{const fmt=c.unit==='count'?v=>v==null?'N/A':String(v):dollars;return [c.name||c.label||c.description||'Control',fmt(c.expected??c.source??c.left),fmt(c.actual??c.right),fmt(c.variance),c.ok===true||c.status==='matched'?'PASS':c.ok===false||c.status==='exception'?'FAIL':'NOT VERIFIED'];}),{right:[1,2,3],statusCol:4});
  const status=(name,keys,hasResult,explanation='')=>{
   if(hasResult)return true;
   const missing=keys.filter(k=>!files[k]);
@@ -65,20 +80,9 @@ export async function buildConsolidatedPdf({
  const shares=glSections.filter(s=>['shares','certs'].includes(s.id));
  const loans=glSections.filter(s=>s.id==='loans');
  const cash=glSections.filter(s=>s.id==='cash');
- const definitions=[
-  ['Shares and Certificates',shares,files.svst&&files.gl],['Loans',loans,files.lnst&&files.gl],
-  ['Cash',cash,files.cobd&&files.gl]
- ];
- for(const [name,items,available] of definitions){
-  if(!enabledModules.includes('shares-loans'))continue;
-  const rows=items.flatMap(s=>s.rows||[]).filter(r=>r.executed&&!r.branchOnly);
-  write(name+': '+(!available?'NOT RUN - source file missing':!rows.length?'INCOMPLETE - no computed rows':rows.some(r=>!r.ok)?'EXCEPTIONS':'BALANCED')+' ('+rows.length+' checks)');
- }
  const draftChecks=draftResult?.checks||[];
- if(enabledModules.includes('drafts'))write('Share Drafts: '+(!draftResult?'NOT RUN / INCOMPLETE':draftChecks.some(c=>c.ok===false)?'EXCEPTIONS':'PROTOTYPE COMPLETE'));
- if(enabledModules.includes('eft'))write('EFT: '+(!eftResult?'NOT RUN / INCOMPLETE':eftResult.issues?.length||eftResult.controls?.some(c=>c.ok===false)?'EXCEPTIONS':'PROTOTYPE COMPLETE'));
- if(enabledModules.includes('atm'))write('ATM: '+(!atmResult?'NOT RUN / INCOMPLETE':atmResult.checks?.some(c=>c.ok===false)?'EXCEPTIONS':'PROTOTYPE COMPLETE'));
- if(enabledModules.includes('ach'))write('ACH: '+(!achResult?'NOT RUN / INCOMPLETE':achResult.issues?'EXCEPTIONS':'PROTOTYPE COMPLETE'));
+ table(['BALANCING MODULE','STATUS','CHECKS','ISSUES','SOURCE / PROCESSING DATE'],[270,100,85,85,184],overview.map(c=>[c.label,c.id==='shares-loans'&&result?.unmapped?.length?'PARTIAL':c.status,String(c.checkCount),String(c.issueCount),c.date?c.dateLabel+': '+c.date:'Not available']),{right:[2,3],statusCol:1});
+ if(result?.unmapped?.length)write('PARTIAL: '+result.unmapped.length+' unmapped source account type(s) excluded. Mapped balances only.',{heavy:true});
  for(const [title,items,required] of [
   ['SHARES AND CERTIFICATES',shares,roles.shares],['LOANS',loans,roles.loans],['CASH',cash,roles.cash]
  ]){
@@ -88,30 +92,30 @@ export async function buildConsolidatedPdf({
   for(const item of items){
    write(item.label||item.id,{heavy:true});
    const rows=(item.rows||[]).filter(r=>r.executed&&!r.branchOnly);
-   for(const r of rows)write((r.ok?'OK':'EXCEPTION')+' | GL '+r.gl+' | '+r.desc+' | Core '+String(r.svst??'N/A')+' | GL '+String(r.tb??'N/A')+' | Variance '+String(r.var??r.varRaw??'N/A'),{indent:9});
+   table(['GL ACCOUNT','DESCRIPTION','CORE BALANCE','GL BALANCE','VARIANCE','STATUS'],[86,226,116,116,100,80],rows.map(r=>[r.gl,r.desc,r.svst??'N/A',r.tb??'N/A',r.var??(r.varRaw==null?'N/A':dollars(r.varRaw)),r.ok===true?'BALANCED':'EXCEPTION']),{right:[2,3,4],statusCol:5});
   }
  }
  if(enabledModules.includes('drafts')){
  section('SHARE DRAFTS');
  if(status('Share Drafts',roles.drafts,!!draftResult)){
-  for(const [k,v] of Object.entries(draftResult.summary||{}))write(k+': '+dollars(v),{indent:9});
-  for(const c of draftChecks)write((c.ok===false?'EXCEPTION':'CHECK')+' | '+clean(c.name??c.description??JSON.stringify(c)),{indent:9});
+  table(['REPORT TOTAL','AMOUNT'],[514,210],Object.entries(draftResult.summary||{}).map(([k,v])=>[k,dollars(v)]),{right:[1]});
+  controls(draftChecks);
   write('Share Draft GL postings have not been independently verified.');
  }
  }
  if(enabledModules.includes('eft')){
  section('EFT');
  if(status('EFT',roles.eft,!!eftResult)){
-  for(const [label,amount] of eftResult.rows||[])write(label+': '+dollars(amount),{indent:9});
+  table(['DESCRIPTION','AMOUNT'],[514,210],(eftResult.rows||[]).map(([label,amount])=>[label,dollars(amount)]),{right:[1]});
   for(const entry of eftResult.issues||[])write('ISSUE: '+entry,{indent:9});
-  for(const c of eftResult.controls||[])write((c.ok===false?'EXCEPTION':'CHECK')+' | '+clean(c.name??c.label??JSON.stringify(c)),{indent:9});
+  controls(eftResult.controls||[]);
  }
  }
  if(enabledModules.includes('atm')){
  section('ATM');
  if(status('ATM',roles.atm,!!atmResult)){
   write('Terminal: '+(atmResult.terminal||'N/A')+' | Business date: '+(atmResult.date||'N/A'));
-  for(const c of atmResult.checks||[])write((c.ok?'OK':'EXCEPTION')+' | '+c.name+' | Expected '+dollars(c.source)+' | Actual '+dollars(c.actual)+' | Variance '+dollars(c.variance),{indent:9});
+  controls(atmResult.checks||[]);
   write('ATM controls use a limited demo transaction model.');
  }
  }
@@ -129,19 +133,20 @@ export async function buildConsolidatedPdf({
  }
  if(enabledModules.includes('credit-cards')){
  section('CREDIT CARD BALANCING');
- if(status('Credit Cards',roles.cards,!!cardResult&&!cardResult.synthetic)){write('Business date: '+cardResult.date+' | '+(cardResult.issues?'FAIL':'PASS'));for(const c of cardResult.checks)write((c.ok?'PASS':'FAIL')+' | '+c.name+' | Expected '+(c.unit==='count'?c.expected:dollars(c.expected))+' | Actual '+(c.unit==='count'?c.actual:dollars(c.actual))+' | Variance '+(c.unit==='count'?c.variance:dollars(c.variance)),{indent:9});write('Normalized controls only; native processor and bank settlement verification pending.');}
+ if(status('Credit Cards',roles.cards,!!cardResult&&!cardResult.synthetic)){write('Business date: '+cardResult.date+' | '+(cardResult.issues?'FAIL':'PASS'));controls(cardResult.checks);write('Normalized controls only; native processor and bank settlement verification pending.');}
  }
  if(enabledModules.includes('loan-participations')){
  section('LOAN PARTICIPATION BALANCING');
- if(participationResult?.checks?.length){write('DEMONSTRATION DATA | '+participationResult.date+' | '+(participationResult.issues?'FAIL':'PASS'));for(const c of participationResult.checks)write((c.ok?'PASS':'FAIL')+' | '+c.name+' | Expected '+(c.unit==='count'?c.expected:dollars(c.expected))+' | Actual '+(c.unit==='count'?c.actual:dollars(c.actual))+' | Variance '+(c.unit==='count'?c.variance:dollars(c.variance)),{indent:9});}else write('NOT RUN / INCOMPLETE');
+ if(participationResult?.checks?.length){write('DEMONSTRATION DATA | '+participationResult.date+' | '+(participationResult.issues?'FAIL':'PASS'));controls(participationResult.checks);}else write('NOT RUN / INCOMPLETE');
  }
  if(enabledModules.includes('mortgage-servicing')){
  section('MORTGAGE SERVICING BALANCING');
- if(mortgageResult?.checks?.length){write('DEMONSTRATION DATA | '+mortgageResult.date+' | '+(mortgageResult.issues?'FAIL':'PASS'));for(const c of mortgageResult.checks)write((c.ok?'PASS':'FAIL')+' | '+c.name+' | Expected '+(c.unit==='count'?c.expected:dollars(c.expected))+' | Actual '+(c.unit==='count'?c.actual:dollars(c.actual))+' | Variance '+(c.unit==='count'?c.variance:dollars(c.variance)),{indent:9});}else write('NOT RUN / INCOMPLETE');
+ if(mortgageResult?.checks?.length){write('DEMONSTRATION DATA | '+mortgageResult.date+' | '+(mortgageResult.issues?'FAIL':'PASS'));controls(mortgageResult.checks);}else write('NOT RUN / INCOMPLETE');
  }
+ if(result?.unmapped?.length){section('UNMAPPED SOURCE ACCOUNTS');table(['SOURCE','ACCOUNT TYPE','EXCLUDED BALANCE'],[180,344,200],result.unmapped.map(r=>[r.source,r.code,dollars(r.cents)]),{right:[2]});}
  section('CONTROL LIMITATIONS');
  write('No blank or unprocessed section may be interpreted as balanced. ACH and other prototype checks require institution-specific source validation before certification.');
- for(let i=0;i<pdf.getPageCount();i++)pdf.getPage(i).drawText('ABACUS Local Reconciliation | Page '+(i+1)+' of '+pdf.getPageCount(),{x:L,y:30,font:regular,size:8,color:rgb(.43,.47,.5)});
+ for(let i=0;i<pdf.getPageCount();i++){const p=pdf.getPage(i);p.drawLine({start:{x:L,y:42},end:{x:R,y:42},color:rule,thickness:.7});p.drawText('CU | ABACUS - Confidential - Local reconciliation',{x:L,y:27,font:regular,size:8,color:muted});p.drawText('Page '+(i+1)+' of '+pdf.getPageCount(),{x:R-75,y:27,font:regular,size:8,color:muted});}
  return pdf.save();
 }
 export async function saveConsolidatedPdf(handle,data){
