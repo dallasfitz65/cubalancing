@@ -27,7 +27,7 @@ export default function ACH({files={},report=null,onReport=()=>{},autoRun=true})
    onReport(reconcileACH(inputs));
   }catch(e){setError(e.message);}finally{setBusy(false);}
  }
- return <section className="folder-settings" aria-label="ACH balancing prototype">
+ return <section className="folder-settings" aria-label="ACH balancing prototype">{!autoRun&&<button type="button" className="primary" disabled={busy||!ready} onClick={run}>Run balancing</button>}
   <h2>ACH Balancing — Fiserv DNA reference model</h2>
   <p><strong>Prototype only:</strong> These are ABACUS-normalized CSV extracts, not confirmed native DNA or XP2 files. The processing date, trace ID, debit/credit direction and amount must be supplied using the column names below. A DNA-to-ABACUS adapter will be required after reviewing actual DNA files.</p>
   <p>Inputs and results remain in browser memory. This module does not change the selected core system or certify ACH settlement.</p>
