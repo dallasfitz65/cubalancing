@@ -42,7 +42,7 @@ test('sidebar is navigation-only and folder scan resets stale reconciliation sta
  assert.match(main,/function stageFiles\(list\)\{[\s\S]*?setFiles\(\{\}\)/);
  assert.match(main,/coreSystem!=='xp2'\)\{setError\(CORE_SYSTEMS/);
  assert.match(main,/Folder Configuration/);
- assert.match(main,/Source coverage by module/);
+ assert.doesNotMatch(main,/Source coverage by module/);
 });
 
 test('unverified adapters cannot start XP2 reconciliation or publish provisional mapping',()=>{

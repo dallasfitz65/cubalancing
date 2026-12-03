@@ -6,13 +6,14 @@ import {createHandler} from '../netlify/functions/tenants.mjs';
 
 const A='a2bbffff-0000-4000-8000-000000000001',B='a2bbffff-0000-4000-8000-000000000002';
 const rawToken='a'.repeat(64);
-function fixture({user={id:7,username:'admin',role:'admin'},membership={role:'admin'}}={}){
+function fixture({user={id:7,username:'admin',role:'admin'},membership={role:'admin'},customModules=[]}={}){
  const queries=[];
  const client={release(){},query:async(sql,args=[])=>{
   queries.push({sql,args});
   if(sql.startsWith('SELECT u.id,u.username')){assert.equal(args[0],createHash('sha256').update(rawToken).digest('hex'));return {rows:user?[user]:[]};}
   if(sql.startsWith('SELECT role FROM abacus_user_credit_unions'))return {rows:membership?[membership]:[]};
-  if(sql.startsWith('SELECT setting_key'))return {rows:[{setting_key:'core-system',setting_value:'xp2',version:1}]};
+  if(sql.startsWith('SELECT setting_key'))return {rows:[{setting_key:'core-system',setting_value:'xp2',version:1},{setting_key:'custom-modules',setting_value:customModules,version:1}]};
+  if(sql.includes("setting_key='custom-modules'")&&sql.startsWith('SELECT setting_value'))return {rows:[{setting_value:customModules}]};
   if(sql.startsWith('INSERT INTO abacus_tenant_settings'))return {rows:[{version:1}]};
   if(sql.startsWith('UPDATE abacus_tenant_settings'))return {rows:[{version:2}]};
   if(sql.startsWith('INSERT INTO abacus_credit_unions'))return {rows:[{id:A,name:args[0]}]};
@@ -127,4 +128,35 @@ test('DataSafe and Portico mapping imports are rejected before database writes',
   assert.match((await response.json()).error,/not implemented yet/);
   assert.ok(!f.queries.some(q=>/^(INSERT INTO|UPDATE) abacus_tenant_mappings/.test(q.sql)));
  }
+});
+
+
+test('custom modules require platform owner and tenant admin rights to publish',async()=>{
+ const tenantId=A,id='custom-'+'a'.repeat(32);
+ const draft={name:'Settlement',sourceFile:'processor.csv',glFile:'trial.csv',accounts:'901-0010',tolerance:'0',question:''};
+ const value=[{id,draft,published:{...draft,version:1},enabled:true}];
+ const previous=process.env.ABACUS_PLATFORM_OWNER_USER_ID;
+ process.env.ABACUS_PLATFORM_OWNER_USER_ID='7';
+ try{
+  const request=()=>post('set-setting',{tenantId,key:'custom-modules',value,version:0});
+  assert.equal((await fixture({membership:null}).handler(request())).status,403);
+  assert.equal((await fixture({membership:{role:'reconciler'}}).handler(request())).status,403);
+  assert.equal((await fixture({user:{id:8,role:'admin'}}).handler(request())).status,403);
+  assert.equal((await fixture().handler(request())).status,200);
+  assert.equal((await fixture({customModules:value}).handler(post('set-setting',{tenantId,key:'custom-modules',version:1,value:[{...value[0],published:{...draft,version:1,name:'Changed'}}]}))).status,400);
+ }finally{
+  if(previous===undefined)delete process.env.ABACUS_PLATFORM_OWNER_USER_ID;
+  else process.env.ABACUS_PLATFORM_OWNER_USER_ID=previous;
+ }
+});
+
+test('custom runs are accepted only for the enabled version in the active tenant',async()=>{
+ const id='custom-'+'a'.repeat(32);
+ const run={id:'f34bba12-35ee-477d-8bf7-f8bbd2cf985b',workspace:id,mode:'real',status:'balanced',checkCount:1,issueCount:0,unmappedCount:0,sourceCount:2,
+  sourceHashes:[{role:'module_source',sha256:'a'.repeat(64)},{role:'module_gl',sha256:'b'.repeat(64)}],ruleVersion:'1'};
+ const request=()=>post('save-run',{tenantId:A,run});
+ assert.equal((await fixture().handler(request())).status,409);
+ assert.equal((await fixture({customModules:[{id,enabled:true,published:{version:2}}]}).handler(request())).status,409);
+ assert.equal((await fixture({customModules:[{id,enabled:false,published:{version:1}}]}).handler(request())).status,409);
+ assert.equal((await fixture({membership:{role:'reconciler'},customModules:[{id,enabled:true,published:{version:1}}]}).handler(request())).status,201);
 });

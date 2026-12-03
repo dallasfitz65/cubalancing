@@ -1,3 +1,4 @@
+import {customModuleId,validateCustomModules} from '../../src/custom-modules.mjs';
 import {validModules,resolveModules,moduleAllowed} from '../../src/module-registry.mjs';
 import {getDatabase} from '@netlify/database';
 import {createHash} from 'node:crypto';
@@ -144,7 +145,7 @@ export async function createHandler(req,{database=getDatabase}={}){
    await client.query('COMMIT');inTransaction=false;
    return reply({ok:true});
   }
-  const tenantId=req.method==='GET'?url.searchParams.get('tenantId'):(await body(req,op==='save-mapping'?500000:8192));
+  const tenantId=req.method==='GET'?url.searchParams.get('tenantId'):(await body(req,op==='save-mapping'?500000:op==='set-setting'?32768:8192));
   const incoming=req.method==='GET'?null:tenantId;
   const id=req.method==='GET'?tenantId:incoming?.tenantId;
   if(!uuid.test(String(id||'')))return reply({error:'Valid credit union required'},400);
@@ -187,10 +188,17 @@ export async function createHandler(req,{database=getDatabase}={}){
   if(req.method==='POST'&&op==='save-run'){
    if(!['admin','reconciler'].includes(member.rows[0].role))return reply({error:'Reconciliation permission required'},403);
    const run=incoming?.run;
-   if(!run||!uuid.test(String(run.id||''))||!['shares-loans','cash','overview','drafts','eft','atm'].includes(run.workspace)||!['real','demo'].includes(run.mode)||!['balanced','exceptions','partial'].includes(run.status)||![run.checkCount,run.issueCount,run.unmappedCount,run.sourceCount].every(n=>Number.isSafeInteger(n)&&n>=0)||run.checkCount>100000||run.issueCount>run.checkCount||run.unmappedCount>100000||run.sourceCount>100)return reply({error:'Invalid reconciliation summary'},400);
-   const config=await client.query("SELECT setting_value FROM abacus_tenant_settings WHERE credit_union_id=$1 AND setting_key='enabled-modules'",[id]);
-   const enabled=resolveModules(config.rows[0]?.setting_value);
-   if(!moduleAllowed(run.workspace,enabled)||(run.workspace==='overview'&&!enabled.includes('shares-loans')))return reply({error:'Module disabled for this credit union'},403);
+   if(!run||!uuid.test(String(run.id||''))||(!['shares-loans','cash','overview','drafts','eft','atm'].includes(run.workspace)&&!customModuleId.test(run.workspace))||!['real','demo'].includes(run.mode)||!['balanced','exceptions','partial'].includes(run.status)||![run.checkCount,run.issueCount,run.unmappedCount,run.sourceCount].every(n=>Number.isSafeInteger(n)&&n>=0)||run.checkCount>100000||run.issueCount>run.checkCount||run.unmappedCount>100000||run.sourceCount>100)return reply({error:'Invalid reconciliation summary'},400);
+   if(customModuleId.test(run.workspace)){
+    const settings=await client.query("SELECT setting_key,setting_value FROM abacus_tenant_settings WHERE credit_union_id=$1 AND setting_key IN ('custom-modules','core-system')",[id]);
+    const values=Object.fromEntries(settings.rows.map(row=>[row.setting_key,row.setting_value]));
+    const definition=values['custom-modules']?.find(m=>m.id===run.workspace&&m.enabled)?.published;
+    if(!definition||(values['core-system']||'xp2')!=='xp2'||run.ruleVersion!==String(definition.version))return reply({error:'Reload the current published module before recording this run'},409);
+   }else{
+    const config=await client.query("SELECT setting_value FROM abacus_tenant_settings WHERE credit_union_id=$1 AND setting_key='enabled-modules'",[id]);
+    const enabled=resolveModules(config.rows[0]?.setting_value);
+    if(!moduleAllowed(run.workspace,enabled)||(run.workspace==='overview'&&!enabled.includes('shares-loans')))return reply({error:'Module disabled for this credit union'},403);
+   }
    const sourceHashes=run.sourceHashes;
    if(!Array.isArray(sourceHashes)||sourceHashes.length>20||sourceHashes.length!==run.sourceCount||!sourceHashes.every(x=>x&&typeof x.role==='string'&&/^[a-z_]{2,30}$/.test(x.role)&&typeof x.sha256==='string'&&/^[a-f0-9]{64}$/.test(x.sha256)))return reply({error:'Invalid source fingerprints'},400);
    if(run.ruleVersion!==null&&run.ruleVersion!==undefined&&(typeof run.ruleVersion!=='string'||run.ruleVersion.length>100))return reply({error:'Invalid rule version'},400);
@@ -207,8 +215,24 @@ export async function createHandler(req,{database=getDatabase}={}){
   }
   if(req.method==='POST'&&op==='set-setting'){
    if(member.rows[0].role!=='admin')return reply({error:'Credit union administrator required'},403);
-   if(incoming?.key==='enabled-modules'&&!isPlatformOwner(user))return reply({error:'Platform administrator required'},403);
-   const key=incoming?.key, value=validateSetting(key,incoming?.value);
+   if(['enabled-modules','custom-modules'].includes(incoming?.key)&&!isPlatformOwner(user))return reply({error:'Platform administrator required'},403);
+   const key=incoming?.key;
+   let value;
+   if(key==='custom-modules'){
+    try{value=validateCustomModules(incoming.value);}catch(e){return reply({error:e.message},400);}
+    const previous=await client.query("SELECT setting_value FROM abacus_tenant_settings WHERE credit_union_id=$1 AND setting_key='custom-modules'",[id]);
+    const prior=previous.rows[0]?.setting_value||[];
+    for(const old of prior){
+     if(!value.some(m=>m.id===old.id))return reply({error:'Disable existing modules to retire them'},400);
+    }
+    for(const module of value){
+     const old=prior.find(m=>m.id===module.id)?.published;
+     const current=module.published;
+     if((old&&!current)||(current&&Object.keys(current).some(key=>old?.[key]!==current[key])&&
+        (current.version!==(old?.version||0)+1||Object.keys(module.draft).some(k=>module.draft[k]!==current[k]))))
+      return reply({error:'Publish the current draft as the next version'},400);
+    }
+   }else value=validateSetting(key,incoming?.value);
    const version=incoming?.version;
    if(version!==null&&version!==undefined&&(!Number.isSafeInteger(version)||version<0))return reply({error:'Invalid setting version'},400);
    let r;
