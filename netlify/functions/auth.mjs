@@ -1,5 +1,5 @@
 import {verifyDatabase} from './lib/verify-database.mjs';
-import {getDatabase} from '@netlify/database';
+import {getRuntimeDatabase} from './lib/runtime-database.mjs';
 import {createHash,randomBytes,scrypt as scryptCallback,timingSafeEqual} from 'node:crypto';
 import {promisify} from 'node:util';
 import {insertActivity,insertActivityStandalone} from './activity-writer.mjs';
@@ -22,7 +22,7 @@ async function currentUser(client,req){const token=tokenFrom(req);if(!/^[a-f0-9]
 const isOwnerId=id=>Boolean(process.env.ABACUS_PLATFORM_OWNER_USER_ID)&&String(id)===String(process.env.ABACUS_PLATFORM_OWNER_USER_ID);
 function publicUser(user){return {id:String(user.id),username:user.username,role:user.role,mustChangePassword:user.must_change_password===true,isPlatformOwner:Boolean(process.env.ABACUS_PLATFORM_OWNER_USER_ID&&String(user.id)===process.env.ABACUS_PLATFORM_OWNER_USER_ID&&user.role==='admin')};}
 async function startSession(client,user,inTransaction=false){const token=randomBytes(32).toString('hex');await client.query('INSERT INTO abacus_sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval \'8 hours\')',[hash(token),user.id]);if(inTransaction){await client.query("SELECT set_config('abacus.user_id',$1,true)",[String(user.id)]);await insertActivity(client,user.id,'login');}else await insertActivityStandalone(client,user.id,'login');return reply({user:publicUser(user)},200,{'Set-Cookie':cookie(token)});}
-export async function createHandler(req,{database=getDatabase,setupToken=process.env.ABACUS_SETUP_TOKEN,clientIp=null}={}){
+export async function createHandler(req,{database=getRuntimeDatabase,setupToken=process.env.ABACUS_SETUP_TOKEN,clientIp=null}={}){
  let client;
  try{
   const url=new URL(req.url),op=url.searchParams.get('op')||'me';

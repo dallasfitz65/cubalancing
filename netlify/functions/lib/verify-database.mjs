@@ -1,3 +1,5 @@
+import {checkRuntimeRole} from './runtime-role-check.mjs';
+
  // Temporary owner-only diagnostic. Never return SQL errors or row data.
 export async function verifyDatabase(client){
 const results=[];
@@ -14,22 +16,16 @@ async function tx(fn){
 }
 const requiredTables=['abacus_credit_unions','abacus_user_credit_unions','abacus_tenant_settings','abacus_tenant_mappings','abacus_reconciliation_runs'];
 try{
- const role=await tx(async()=>{
-  const r=await client.query("SELECT current_user AS role, rolsuper, rolbypassrls FROM pg_roles WHERE rolname=current_user");
-  assert(r.rows.length===1,'No runtime role returned');
-  return r.rows[0];
- });
- if(role.rolsuper||role.rolbypassrls)record('Runtime database role','FAIL','Application connection can bypass RLS');
- else {record('Runtime database role','PASS','Not superuser or BYPASSRLS');flags.role=true;}
+ await tx(()=>checkRuntimeRole(client));
+ record('Runtime database role','PASS','Dedicated login with no ownership, DDL, privileged attributes or inherited roles');flags.role=true;
 
  await tx(async()=>{
-  const r=await client.query("SELECT c.relname,c.relrowsecurity,c.relforcerowsecurity,pg_get_userbyid(c.relowner) AS owner FROM pg_class c WHERE c.relname = ANY($1::text[]) AND c.relnamespace = 'public'::regnamespace",[requiredTables]);
+  const r=await client.query("SELECT c.relname,c.relrowsecurity,c.relforcerowsecurity FROM pg_class c WHERE c.relname = ANY($1::text[]) AND c.relnamespace = 'public'::regnamespace",[requiredTables]);
   // The explicit table-name loop avoids confusing an absent table with a passing policy check.
   const seen=new Map(r.rows.map(x=>[x.relname,x]));
   for(const name of requiredTables){
    const item=seen.get(name);
    if(!item||!item.relrowsecurity||!item.relforcerowsecurity)throw Error('RLS missing/not forced on '+name);
-   if(item.owner===role.role)throw Error('Runtime connection owns protected table '+name+'; use a separate least-privilege app role');
   }
  });
  flags.rls=true;record('Tenant table RLS','PASS','All five baseline tables have ENABLE and FORCE RLS');
