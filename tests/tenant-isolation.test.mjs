@@ -6,7 +6,7 @@ import {createHandler} from '../netlify/functions/tenants.mjs';
 
 const A='a2bbffff-0000-4000-8000-000000000001',B='a2bbffff-0000-4000-8000-000000000002';
 const rawToken='a'.repeat(64);
-function fixture({user={id:7,username:'admin',role:'admin'},membership={role:'admin'},customModules=[]}={}){
+function fixture({user={id:7,username:'admin',role:'admin'},membership={role:'admin'},customModules=[],failCore=false,lookupNCUA}={}){
  const queries=[];
  const client={release(){},query:async(sql,args=[])=>{
   queries.push({sql,args});
@@ -14,7 +14,7 @@ function fixture({user={id:7,username:'admin',role:'admin'},membership={role:'ad
   if(sql.startsWith('SELECT role FROM abacus_user_credit_unions'))return {rows:membership?[membership]:[]};
   if(sql.startsWith('SELECT setting_key'))return {rows:[{setting_key:'core-system',setting_value:'xp2',version:1},{setting_key:'custom-modules',setting_value:customModules,version:1}]};
   if(sql.includes("setting_key='custom-modules'")&&sql.startsWith('SELECT setting_value'))return {rows:[{setting_value:customModules}]};
-  if(sql.startsWith('INSERT INTO abacus_tenant_settings'))return {rows:[{version:1}]};
+  if(sql.startsWith('INSERT INTO abacus_tenant_settings')){if(failCore)throw Error('setting failed');return {rows:[{version:1}]};}
   if(sql.startsWith('UPDATE abacus_tenant_settings'))return {rows:[{version:2}]};
   if(sql.startsWith('INSERT INTO abacus_credit_unions'))return {rows:[{id:A,name:args[0]}]};
   if(sql.startsWith('SELECT c.id,c.name'))return {rows:[]};
@@ -25,7 +25,7 @@ function fixture({user={id:7,username:'admin',role:'admin'},membership={role:'ad
   if(sql.startsWith('SELECT id,workspace,mode,status,check_count'))return {rows:[]};
   return {rows:[]};
  }};
- return {queries, handler:req=>createHandler(req,{database:()=>({pool:{connect:async()=>client}})})};
+ return {queries, handler:req=>createHandler(req,{database:()=>({pool:{connect:async()=>client}}),...(lookupNCUA?{lookupNCUA}:{})})};
 }
 const get=(op,tenantId=A,cookie=true)=>new Request('https://app.example/api/tenants?op='+op+'&tenantId='+tenantId,{headers:cookie?{cookie:'__Host-abacus_session='+rawToken}:{}});
 const post=(op,body,extraHeaders={})=>new Request('https://app.example/api/tenants?op='+op,{method:'POST',headers:{'Content-Type':'application/json',cookie:'__Host-abacus_session='+rawToken,origin:'https://app.example',...extraHeaders},body:JSON.stringify(body)});
@@ -159,4 +159,22 @@ test('custom runs are accepted only for the enabled version in the active tenant
  assert.equal((await fixture({customModules:[{id,enabled:true,published:{version:2}}]}).handler(request())).status,409);
  assert.equal((await fixture({customModules:[{id,enabled:false,published:{version:1}}]}).handler(request())).status,409);
  assert.equal((await fixture({membership:{role:'reconciler'},customModules:[{id,enabled:true,published:{version:1}}]}).handler(request())).status,201);
+});
+
+test('creating a credit union commits core, membership and audit together; failures roll back',async()=>{
+ const former=process.env.ABACUS_PLATFORM_OWNER_USER_ID;process.env.ABACUS_PLATFORM_OWNER_USER_ID='7';
+ try{
+  const lookupNCUA=async()=>({results:[{charter:'12345',name:'Verified CU'}]});
+  const f=fixture({lookupNCUA});const r=await f.handler(post('create-tenant',{name:'Untrusted label',ncuaCharter:'12345',coreSystem:'datasafe'}));
+  assert.equal(r.status,201);
+  const insert=f.queries.find(x=>x.sql.startsWith('INSERT INTO abacus_credit_unions'));assert.equal(insert.args[0],'Verified CU');
+  const membership=f.queries.findIndex(x=>x.sql.startsWith('INSERT INTO abacus_user_credit_unions'));
+  const setting=f.queries.findIndex(x=>x.sql.startsWith('INSERT INTO abacus_tenant_settings'));
+  assert.ok(membership>=0&&setting>membership);assert.equal(JSON.parse(f.queries[setting].args[1]),'datasafe');
+  assert.equal(f.queries.at(-1).sql,'COMMIT');
+  const bad=fixture({failCore:true});assert.equal((await bad.handler(post('create-tenant',{name:'Manual CU',coreSystem:'xp2'}))).status,503);
+  assert.equal(bad.queries.at(-1).sql,'ROLLBACK');assert.ok(!bad.queries.some(x=>x.sql==='COMMIT'));
+  const invalid=fixture();assert.equal((await invalid.handler(post('create-tenant',{name:'Invalid',coreSystem:'other'}))).status,400);assert.ok(!invalid.queries.some(x=>x.sql.startsWith('INSERT INTO abacus_credit_unions')));
+  const nonOwner=fixture({user:{id:8,role:'admin'}});assert.equal((await nonOwner.handler(post('create-tenant',{name:'Denied',coreSystem:'xp2'}))).status,403);
+ }finally{if(former===undefined)delete process.env.ABACUS_PLATFORM_OWNER_USER_ID;else process.env.ABACUS_PLATFORM_OWNER_USER_ID=former;}
 });

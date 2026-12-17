@@ -13,7 +13,7 @@ export function normalizeNCUASearch(data){
 }
 export async function searchNCUA(query,{fetcher=fetch,timeoutMs=8000}={}){
  const q=String(query||'').trim();
- if(q.length<2||q.length>100||/[\x00-\x1f\x7f]/.test(q))throw Error('Enter 2–100 characters of credit union name or charter.');
+ if((q.length<2&&!/^\d$/.test(q))||q.length>100||/[\x00-\x1f\x7f]/.test(q))throw Error('Enter 2–100 characters of credit union name or charter.');
  const isCharter=/^\d+$/.test(q);
  const controller=new AbortController();
  const timeout=setTimeout(()=>controller.abort(),timeoutMs);

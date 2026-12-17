@@ -22,8 +22,8 @@ test('Add icon opens an accessible dialog with institution specifics',()=>{
 });
 test('Creating uses real tenant API and stores the core preference, not a client-only entry',()=>{
  assert.match(ui,/tenantAPI\('create-tenant'/);
- assert.match(ui,/tenantAPI\('set-setting',\{tenantId:created\.id/);
- assert.match(ui,/key:'core-system',value:newCore,version:0/);
+ assert.match(ui,/tenantAPI\('create-tenant',\{body:\{name:trimmed,coreSystem:newCore/);
+ assert.match(api,/INSERT INTO abacus_tenant_settings\(credit_union_id,setting_key,setting_value,updated_by\) VALUES\(\$1,'core-system'/);
  assert.match(ui,/await onReload\(\);onSelect\(created\.id\)/);
  assert.match(api,/if\(!isPlatformOwner\(user\)\)return reply\(\{error:'Administrator required'\},403\)/);
  assert.match(ui,/u\.name\.trim\(\)\.toLowerCase\(\)===trimmed\.toLowerCase\(\)/);
