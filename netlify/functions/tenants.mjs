@@ -23,7 +23,7 @@ function validateSetting(key,value){
 }
 async function session(client,req){const raw=token(req);if(!/^[a-f0-9]{64}$/.test(raw))return null;const hash=createHash('sha256').update(raw).digest('hex');const r=await client.query('SELECT u.id,u.username,u.role FROM abacus_sessions s JOIN abacus_users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.active=true AND u.deleted_at IS NULL AND u.must_change_password=false',[hash]);return r.rows[0]||null;}
 async function body(req,maxBytes=8192){if(req.headers.get('content-type')?.split(';')[0]!=='application/json')throw Error('JSON required');const raw=await req.text();if(raw.length>maxBytes)throw Error('Payload too large');return JSON.parse(raw);}
-export async function createHandler(req,{database=getDatabase}={}){
+export async function createHandler(req,{database=getDatabase,lookupNCUA=searchNCUA}={}){
  let client,inTransaction=false;
  try {
   if(!['GET','POST'].includes(req.method))return reply({error:'Method not allowed'},405);
@@ -83,11 +83,11 @@ export async function createHandler(req,{database=getDatabase}={}){
   if(req.method==='GET'&&op==='ncua-search'){
    if(!isPlatformOwner(user))return reply({error:'Platform administrator required'},403);
    const q=(url.searchParams.get('q')||'').trim();
-   if(q.length<2||q.length>100)return reply({error:'Enter a name or charter of 2–100 characters'},400);
+   if((q.length<2&&!/^\d$/.test(q))||q.length>100)return reply({error:'Enter a name or charter number'},400);
    try{
     await client.query('COMMIT');inTransaction=false;
     client.release();client=null; // never hold a database connection during external lookup
-    const results=await searchNCUA(q);
+    const results=await lookupNCUA(q);
     return reply(results);
    }catch(e){return reply({error:e.name==='AbortError'?'NCUA search timed out. Retry.':'NCUA search unavailable. Retry.'},502);}
   }
@@ -99,6 +99,9 @@ export async function createHandler(req,{database=getDatabase}={}){
   if(req.method==='POST'&&op==='create-tenant'){
    if(!isPlatformOwner(user))return reply({error:'Administrator required'},403);
    const input=await body(req);
+   if(!input||typeof input!=='object')return reply({error:'Invalid credit union request'},400);
+   const core=input.coreSystem;
+   if(core!==undefined&&!['xp2','datasafe','portico'].includes(core))return reply({error:'Invalid core processing system'},400);
    let name=typeof input.name==='string'?input.name.trim():'';
    const charter=input.ncuaCharter==null?'':String(input.ncuaCharter).trim();
    if(!name||name.length>150||/[\x00-\x1f\x7f]/.test(name)||charter&&!/^\d{1,12}$/.test(charter))
@@ -107,7 +110,7 @@ export async function createHandler(req,{database=getDatabase}={}){
     // Do not hold an open transaction or DB connection during external NCUA requests.
     await client.query('COMMIT');inTransaction=false;client.release();client=null;
     let lookup;
-    try{lookup=await searchNCUA(charter);}catch{return reply({error:'NCUA identity validation unavailable; retry later'},502);}
+    try{lookup=await lookupNCUA(charter);}catch{return reply({error:'NCUA identity validation unavailable; retry later'},502);}
     const match=lookup.results.find(row=>row.charter===charter);
     if(!match)return reply({error:'NCUA charter not found among active institutions'},400);
     name=match.name;
@@ -126,6 +129,13 @@ export async function createHandler(req,{database=getDatabase}={}){
    catch(e){if(e.code==='23505')return reply({error:'This NCUA charter is already registered in Abacus'},409);throw e;}
    await client.query("INSERT INTO abacus_user_credit_unions(user_id,credit_union_id,role) VALUES($1,$2,'admin')",[user.id,created.rows[0].id]);
    await insertActivity(client,user.id,'tenant_created',created.rows[0].id);
+   // Save initial core setting in the same transaction as the institution and membership.
+   if(core!==undefined){
+    const id=created.rows[0].id;
+    await client.query("SELECT set_config('abacus.tenant_id',$1,true)",[id]);
+    await client.query("INSERT INTO abacus_tenant_settings(credit_union_id,setting_key,setting_value,updated_by) VALUES($1,'core-system',$2::jsonb,$3)",[id,JSON.stringify(core),user.id]);
+    await insertActivity(client,user.id,'setting_saved',id,null,'core-system');
+   }
    await client.query('COMMIT');inTransaction=false;
    return reply({tenant:created.rows[0]},201);
   }
