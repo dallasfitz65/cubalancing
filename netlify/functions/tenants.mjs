@@ -109,10 +109,23 @@ export async function createHandler(req,{database=getDatabase,lookupNCUA=searchN
    if(charter){
     // Do not hold an open transaction or DB connection during external NCUA requests.
     await client.query('COMMIT');inTransaction=false;client.release();client=null;
-    let lookup;
-    try{lookup=await lookupNCUA(charter);}catch{return reply({error:'NCUA identity validation unavailable; retry later'},502);}
-    const match=lookup.results.find(row=>row.charter===charter);
-    if(!match)return reply({error:'NCUA charter not found among active institutions'},400);
+    // Repeat the successful directory query rather than relying on NCUA's
+    // charter-only search, which can omit institutions returned by name.
+    // Client-supplied search terms are only hints; identity must match the
+    // exact active charter in a fresh server-side directory response.
+    const hint=typeof input.ncuaQuery==='string'?input.ncuaQuery.trim():'';
+    if(hint&&(hint.length>100||hint.length<2&&!/^\d$/.test(hint)||/[\x00-\x1f\x7f]/.test(hint)))return reply({error:'Invalid NCUA search query'},400);
+    const terms=[hint||charter];
+    if(name.length>=2&&name.length<=100&&name.toLowerCase()!==terms[0].toLowerCase())terms.push(name);
+    let match;
+    try{
+     for(const term of terms){
+      const lookup=await lookupNCUA(term);
+      match=lookup.results.find(row=>row.charter===charter&&row.active!==false);
+      if(match)break;
+     }
+    }catch{return reply({error:'NCUA identity validation unavailable; retry later'},502);}
+    if(!match)return reply({error:'NCUA could not reconfirm the selected charter. Search by the credit union name and try again.'},400);
     name=match.name;
     if(name.length>150)return reply({error:'NCUA institution name is too long'},400);
     client=await database().pool.connect();

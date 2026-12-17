@@ -30,7 +30,7 @@ export default function TenantAdministration({account,activeCU,unions,onReload,o
   pending.current=true;setBusy(true);setError('');setMessage('');
   let created=null;
   try{
-   const response=await tenantAPI('create-tenant',{body:{name:trimmed,coreSystem:newCore,...(selectedNCUA?{ncuaCharter:selectedNCUA.charter}:{})}});
+   const response=await tenantAPI('create-tenant',{body:{name:trimmed,coreSystem:newCore,...(selectedNCUA?{ncuaCharter:selectedNCUA.charter,ncuaQuery:lookupQuery.trim()}:{})}});
    created=response.tenant;
    setMessage('Credit union created with '+newCore.toUpperCase()+' selected. Use User Management to add and assign users.');
    addDialog.current?.close();setName('');setNewCore('xp2');setSelectedNCUA(null);setLookupResults([]);

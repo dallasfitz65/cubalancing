@@ -178,3 +178,22 @@ test('creating a credit union commits core, membership and audit together; failu
   const nonOwner=fixture({user:{id:8,role:'admin'}});assert.equal((await nonOwner.handler(post('create-tenant',{name:'Denied',coreSystem:'xp2'}))).status,403);
  }finally{if(former===undefined)delete process.env.ABACUS_PLATFORM_OWNER_USER_ID;else process.env.ABACUS_PLATFORM_OWNER_USER_ID=former;}
 });
+
+test('CARO can be added from a verified name search even when charter lookup returns no rows',async()=>{
+ const former=process.env.ABACUS_PLATFORM_OWNER_USER_ID;process.env.ABACUS_PLATFORM_OWNER_USER_ID='7';
+ try{
+  const terms=[];const lookupNCUA=async term=>{terms.push(term);return {results:term.toLowerCase()==='caro'?[{charter:'19788',name:'CAROLINA',active:true},{charter:'24404',name:'CARO',active:true}]:[]};};
+  const f=fixture({lookupNCUA});
+  const r=await f.handler(post('create-tenant',{name:'CARO',ncuaCharter:'24404',ncuaQuery:'caro',coreSystem:'xp2'}));
+  assert.equal(r.status,201);assert.deepEqual(terms,['caro']);
+  assert.deepEqual(f.queries.find(q=>q.sql.startsWith('INSERT INTO abacus_credit_unions')).args,['CARO','24404']);
+  terms.length=0;const old=fixture({lookupNCUA});
+  assert.equal((await old.handler(post('create-tenant',{name:'CARO',ncuaCharter:'24404',coreSystem:'xp2'}))).status,201);
+  assert.deepEqual(terms,['24404','CARO']);
+  const wrong=fixture({lookupNCUA});
+  assert.equal((await wrong.handler(post('create-tenant',{name:'CARO',ncuaCharter:'99999',ncuaQuery:'caro',coreSystem:'xp2'}))).status,400);
+  assert.ok(!wrong.queries.some(q=>q.sql.startsWith('INSERT INTO abacus_credit_unions')));
+  const inactive=fixture({lookupNCUA:async()=>({results:[{charter:'24404',name:'CARO',active:false}]})});
+  assert.equal((await inactive.handler(post('create-tenant',{name:'CARO',ncuaCharter:'24404',ncuaQuery:'caro',coreSystem:'xp2'}))).status,400);
+ }finally{if(former===undefined)delete process.env.ABACUS_PLATFORM_OWNER_USER_ID;else process.env.ABACUS_PLATFORM_OWNER_USER_ID=former;}
+});
