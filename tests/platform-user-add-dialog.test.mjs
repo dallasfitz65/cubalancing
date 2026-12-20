@@ -5,7 +5,7 @@ const ui=readFileSync(new URL('../src/UserManagement.jsx',import.meta.url),'utf8
 const auth=readFileSync(new URL('../netlify/functions/auth.mjs',import.meta.url),'utf8');
 
 test('Platform User Management keeps existing users listed with credit union assignments and status',()=>{
- for(const s of ['users.map(u=>','u.username','u.role','u.credit_unions?.length','u.active?','Delete user']) assert.ok(ui.includes(s),s);
+ for(const s of ['users.filter(u=>','u.username','u.role','u.credit_unions?.length','u.active?','Delete user']) assert.ok(ui.includes(s),s);
  assert.match(ui,/User Management/);
 });
 test('plus icon opens Add User dialog without a platform role escalation choice',()=>{
@@ -19,7 +19,7 @@ test('plus icon opens Add User dialog without a platform role escalation choice'
  assert.match(ui,/password\.length<12/);
 });
 test('add dialog uses existing secure backend and assigns user atomically',()=>{
- assert.match(ui,/accountAPI\('create-user',\{username:username\.trim\(\),password,role:'user',creditUnionId,institutionRole\}\)/);
+ assert.match(ui,/accountAPI\('create-user',\{username:username\.trim\(\),password,role:'user',creditUnionId,institutionRole,displayName:displayName\.trim\(\)/);
  assert.match(ui,/addDialog\.current\?\.close\(\)/);
  assert.match(ui,/await refresh\(\)/);
  assert.match(auth,/op==='create-user'&&actor\.role==='admin'/);

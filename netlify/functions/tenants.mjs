@@ -152,6 +152,16 @@ export async function createHandler(req,{database=getDatabase,lookupNCUA=searchN
    await client.query('COMMIT');inTransaction=false;
    return reply({tenant:created.rows[0]},201);
   }
+  if(req.method==='POST'&&op==='rename-tenant'){
+   if(!isPlatformOwner(user))return reply({error:'Platform administrator required'},403);
+   const input=await body(req),name=typeof input.name==='string'?input.name.trim():'';
+   if(!uuid.test(String(input.tenantId||''))||!name||name.length>150||/[\x00-\x1f\x7f]/.test(name))return reply({error:'Invalid credit union name'},400);
+   const renamed=await client.query('UPDATE abacus_credit_unions SET name=$1,updated_at=now() WHERE id=$2 AND active=true AND ncua_charter IS NULL RETURNING id,name',[name,input.tenantId]);
+   if(!renamed.rows.length)return reply({error:'Active manual credit union required; NCUA identity cannot be edited'},409);
+   await insertActivity(client,user.id,'setting_saved',input.tenantId,null,'credit_union_name');
+   await client.query('COMMIT');inTransaction=false;
+   return reply({tenant:renamed.rows[0]});
+  }
   if(req.method==='POST'&&op==='assign-user'){
    if(!isPlatformOwner(user))return reply({error:'Platform administrator required'},403);
    const input=await body(req);

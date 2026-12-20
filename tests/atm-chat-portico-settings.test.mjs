@@ -11,7 +11,7 @@ const report={terminal:'ATM01',date:'2026-11-20',beginning:100000,loaded:30000,r
 
 test('Settings navigation separates shared credit union preferences from local folder access',()=>{
  const settings=readFileSync(new URL('../src/SettingsConsole.jsx',import.meta.url),'utf8');
- assert.match(settings,/\[\['core','Core system'\],\['mapping','GL mapping'\],\['sign','GL sign convention'\],\['ai','AI assistant'\]\]/);
+ assert.match(settings,/\[\['core','Core system'\],\['mapping','Account matching chart'\],\['sign','General ledger · sign convention'\],\['ai','AI assistant'\]\]/);
  assert.match(settings,/Shared with everyone at this CU/);
  assert.match(settings,/THIS COMPUTER/);
  assert.match(settings,/onTab\('folders'\)/);
