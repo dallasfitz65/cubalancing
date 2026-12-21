@@ -1,5 +1,5 @@
 -- Preserve directory identity; platform owner may edit manual institution names.
-CREATE POLICY abacus_tenant_rename ON abacus_credit_unions FOR UPDATE
+ALTER POLICY abacus_platform_tenant_rename ON abacus_credit_unions
  USING(current_setting('abacus.platform_admin',true)='true' AND ncua_charter IS NULL)
  WITH CHECK(current_setting('abacus.platform_admin',true)='true' AND ncua_charter IS NULL);
 ALTER TABLE abacus_users ADD COLUMN display_name text CHECK(display_name IS NULL OR length(btrim(display_name)) BETWEEN 1 AND 150);
