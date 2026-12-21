@@ -154,6 +154,23 @@ export async function createHandler(req,{database=getDatabase,setupToken=process
     return reply({ok:true,reauthenticationRequired:true},200,{'Set-Cookie':cookie('',0)});
    }catch(error){if(tx)await client.query('ROLLBACK').catch(()=>{});throw error;}
   }
+  // Authenticated owner may edit a non-authentication display name without step-up.
+  // Keep email and platform role changes on the protected endpoint.
+  if(op==='set-display-name'){
+   if(actor.role!=='admin'||!isOwnerId(actor.id)||req.headers.get('origin')!==url.origin)return reply({error:'Configured platform owner required'},403);
+   const id=String(body.id||'');
+   if(!/^[1-9]\d{0,19}$/.test(id)||!displayNameValid(body.displayName)||Object.keys(body).some(key=>!['id','displayName'].includes(key)))return reply({error:'Valid user and display name required'},400);
+   let tx=false;
+   try{
+    await client.query('BEGIN');tx=true;
+    await client.query("SELECT set_config('abacus.user_id',$1,true)",[String(actor.id)]);
+    await client.query("SELECT set_config('abacus.platform_admin','true',true)");
+    const updated=await client.query('UPDATE abacus_users SET display_name=$1,updated_at=now() WHERE id=$2 AND active=true AND deleted_at IS NULL RETURNING id',[body.displayName.trim(),id]);
+    if(updated.rows.length!==1){await client.query('ROLLBACK');tx=false;return reply({error:'Active account required'},404);}
+    await insertActivity(client,actor.id,'setting_saved',null,id,'user_display_name');
+    await client.query('COMMIT');tx=false;return reply({ok:true});
+   }catch(e){if(tx)await client.query('ROLLBACK').catch(()=>{});throw e;}
+  }
   if(op==='set-login-email'&&actor.role==='admin'&&isOwnerId(actor.id)){
    const id=String(body.id||''),email=body.email===''?null:normalizeEmail(body.email);
    const roleRequested=body.role!==undefined;
