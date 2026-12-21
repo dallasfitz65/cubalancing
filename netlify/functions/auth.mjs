@@ -156,21 +156,37 @@ export async function createHandler(req,{database=getDatabase,setupToken=process
   }
   if(op==='set-login-email'&&actor.role==='admin'&&isOwnerId(actor.id)){
    const id=String(body.id||''),email=body.email===''?null:normalizeEmail(body.email);
+   const roleRequested=body.role!==undefined;
+   if(roleRequested&&(!/^[1-9]\d{0,19}$/.test(id)||!['admin','user'].includes(body.role)||!passwordValid(body.password)||id===String(actor.id)||isOwnerId(id)))return reply({error:'Invalid platform role request; ownership changes are separate'},400);
    if((body.displayName!==undefined&&!displayNameValid(body.displayName))||!/^\d{1,20}$/.test(id)||(email===null&&body.email!=='')||typeof body.password!=='string'||body.password.length>256)return reply({error:'Valid user, email and owner password required'},400);
    const current=await client.query('SELECT password_hash FROM abacus_users WHERE id=$1 AND active=true AND deleted_at IS NULL',[actor.id]);
    if(current.rows.length!==1||!await checkPassword(body.password,current.rows[0].password_hash))return reply({error:'Owner password verification failed'},403);
    let tx=false;
    try{
     await client.query('BEGIN');tx=true;
+    if(roleRequested)await client.query('SELECT pg_advisory_xact_lock(18499174)');
     await client.query("SELECT set_config('abacus.user_id',$1,true)",[String(actor.id)]);
     await client.query("SELECT set_config('abacus.platform_admin','true',true)");
     const target=await client.query('SELECT id,role,email_only FROM abacus_users WHERE id=$1 AND active=true AND deleted_at IS NULL FOR UPDATE',[id]);
     if(target.rows.length!==1){await client.query('ROLLBACK');tx=false;return reply({error:'Active account required'},404);}
+    if(roleRequested&&isOwnerId(target.rows[0].id)){await client.query('ROLLBACK');tx=false;return reply({error:'Platform ownership cannot be changed here'},403);}
+    const roleChanged=roleRequested&&target.rows[0].role!==body.role;
+    if(roleChanged){
+     if(target.rows[0].email_only&&body.role==='admin'){await client.query('ROLLBACK');tx=false;return reply({error:'Email-only users cannot be promoted to platform administrator. Use credit union administrator access instead, or provision a password-authenticated administrator separately.'},409);}
+     if(target.rows[0].role==='admin'&&body.role==='user'){
+      const count=await client.query("SELECT count(*)::integer AS total FROM abacus_users WHERE role='admin' AND active=true AND deleted_at IS NULL");
+      if(Number(count.rows[0].total)<=1){await client.query('ROLLBACK');tx=false;return reply({error:'Cannot demote last administrator'},409);}
+     }
+    }
     // Registration is independent of authentication eligibility. The email OTP service
     // continues to require role='user' at both issuance and verification.
     if(target.rows[0].email_only&&!email){await client.query('ROLLBACK');tx=false;return reply({error:'Email-only users must retain a login email'},400);}
     if(body.displayName!==undefined)await client.query('UPDATE abacus_users SET display_name=$1 WHERE id=$2',[body.displayName.trim(),id]);
     await client.query('UPDATE abacus_users SET login_email=$1,updated_at=now() WHERE id=$2',[email,id]);
+    if(roleChanged){
+     await client.query('UPDATE abacus_users SET role=$1,updated_at=now() WHERE id=$2 AND deleted_at IS NULL',[body.role,id]);
+     await insertActivity(client,actor.id,'platform_role_changed',null,id,body.role);
+    }
     await client.query('DELETE FROM abacus_email_codes WHERE user_id=$1',[id]);
     await client.query('DELETE FROM abacus_sessions WHERE user_id=$1',[id]);
     await insertActivity(client,actor.id,'registered_email_changed',null,id,email?'registered':'removed');
@@ -216,7 +232,7 @@ export async function createHandler(req,{database=getDatabase,setupToken=process
   if(op==='set-platform-role'){
    const ownerId=process.env.ABACUS_PLATFORM_OWNER_USER_ID;
    if(!ownerId||String(actor.id)!==ownerId||actor.role!=='admin')return reply({error:'Configured platform owner required'},403);
-   if(typeof body.password!=='string'||!passwordValid(body.password)||!['admin','user'].includes(body.role)||!/^[0-9]{1,20}$/.test(String(body.id||''))||String(body.id)===String(actor.id))
+   if(typeof body.password!=='string'||!passwordValid(body.password)||!['admin','user'].includes(body.role)||!/^[1-9]\d{0,19}$/.test(String(body.id||''))||String(body.id)===String(actor.id))
     return reply({error:'Invalid platform role request'},400);
    const current=await client.query('SELECT password_hash FROM abacus_users WHERE id=$1 AND active=true AND deleted_at IS NULL',[actor.id]);
    if(current.rows.length!==1||!await checkPassword(body.password,current.rows[0].password_hash))return reply({error:'Owner password verification failed'},403);
@@ -228,6 +244,7 @@ export async function createHandler(req,{database=getDatabase,setupToken=process
     await client.query("SELECT set_config('abacus.platform_admin','true',true)");
     const target=await client.query('SELECT id,role,email_only FROM abacus_users WHERE id=$1 AND active=true AND deleted_at IS NULL FOR UPDATE',[body.id]);
     if(target.rows.length!==1){await client.query('ROLLBACK');tx=false;return reply({error:'Active target user not found'},404);}
+    if(isOwnerId(target.rows[0].id)){await client.query('ROLLBACK');tx=false;return reply({error:'Platform ownership cannot be changed here'},403);}
     if(target.rows[0].email_only&&body.role==='admin'){await client.query('ROLLBACK');tx=false;return reply({error:'Email-only users cannot be promoted to platform administrator. Provision a password-authenticated administrator separately.'},409);}
     if(target.rows[0].role==='admin'&&body.role==='user'){
      const count=await client.query("SELECT count(*)::integer AS total FROM abacus_users WHERE role='admin' AND active=true AND deleted_at IS NULL");
