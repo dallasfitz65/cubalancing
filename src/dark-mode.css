@@ -1,0 +1,21 @@
+/* Screen-only preference; printed reconciliation evidence keeps the original light palette. */
+@media screen {
+html[data-abacus-theme="dark"] {color-scheme:dark;--dm-bg:#101824;--dm-panel:#192535;--dm-raised:#243247;--dm-line:#34475c;--dm-text:#e6edf5;--dm-muted:#acbdd0;--dm-link:#8abcf5;--dm-green:#75d6ad;--dm-red:#ff9c98;--dm-amber:#f6cc83}
+html[data-abacus-theme="dark"] body,html[data-abacus-theme="dark"] .workspace{background:var(--dm-bg);color:var(--dm-text)}
+html[data-abacus-theme="dark"] :is(header,dialog,.setup,.result-section,.activity,.metrics>div,.folder-settings,.pc-panel,.pc-kpis article,.sc-context,.sc-readiness,.sc-preview,.html-report-overview,.html-stat-card,.source-section-card,.run-welcome,.abacus-exec-overview,.abacus-login-card,.shared-report,.draft-report,.pdf-report-preview,.pdf-report-preview-bar,.pc-action-menu summary,.pc-action-menu>div){background:var(--dm-panel)!important;color:var(--dm-text)!important;border-color:var(--dm-line)!important}
+html[data-abacus-theme="dark"] :is(.pc-console,.sc-header,.sc-body,.pc-heading h1,.sc-context strong,.html-report-date,.html-stat-card strong,.abacus-module-heading-text,.page-title,.dialog-head,h1,h2,h3,h4,label){color:var(--dm-text)}
+html[data-abacus-theme="dark"] :is(p,small,caption,header>span,.html-report-subtitle,.html-stat-card span,.html-stat-card small,.metrics small,.sc-heading small,.sc-nav small,.sc-nav p,.pc-console small,.sc-sign-options span,.sc-panel p,.detail,.result-heading span){color:var(--dm-muted)}
+html[data-abacus-theme="dark"] :is(button:not(.primary):not(.pc-workspace),input:not([type=checkbox]):not([type=radio]),select,textarea,.sc-sign-options button){background:var(--dm-raised)!important;color:var(--dm-text)!important;border-color:var(--dm-line)!important}
+html[data-abacus-theme="dark"] :is(button:not(.primary):not(.pc-workspace):hover,button[aria-current=page],button[aria-pressed=true],.pc-selected){background:#344c6d!important;color:#f0f6ff!important}
+html[data-abacus-theme="dark"] :is(th,.sc-preview h3,.chip,.sc-context span,.sc-scope,.source-coverage-summary,.empty){background:var(--dm-raised)!important;color:var(--dm-muted)!important;border-color:var(--dm-line)!important}
+html[data-abacus-theme="dark"] :is(table,td,tr,.setup-bottom,.pc-tabs,.result-section h2,.activity h2,.sc-folder-row,.settings-switch-row,.dialog-head){border-color:var(--dm-line)!important}
+html[data-abacus-theme="dark"] :is(.text-button,a:not(.brand)){color:var(--dm-link)}
+html[data-abacus-theme="dark"] :is(.green,.pc-good,.source-loaded,.privacy-dot,.html-stat-card strong.green){color:var(--dm-green)!important}
+html[data-abacus-theme="dark"] :is(.red,.source-missing){color:var(--dm-red)!important}
+html[data-abacus-theme="dark"] :is(.good,.sc-ok,.html-run-ok,.abacus-status-passed){background:#173c33!important;color:var(--dm-green)!important}
+html[data-abacus-theme="dark"] :is(.bad,.notice,.exception,.pc-attention,.sc-warn,.html-run-partial,.abacus-status-pending,.partial-report-notice){background:#3b3020!important;color:var(--dm-amber)!important;border-color:#665334!important}
+html[data-abacus-theme="dark"] :is(.error,[role=alert]){background:#442a32;color:var(--dm-red);border-color:#75444d}
+html[data-abacus-theme="dark"] :is(.progress,.folder-inline-status){background:#263a51;color:#b4d7ff;border-color:#435d7b}
+html[data-abacus-theme="dark"] aside{background:#0b1422;border-color:var(--dm-line)}
+html[data-abacus-theme="dark"] .theme-toggle{white-space:nowrap}
+}

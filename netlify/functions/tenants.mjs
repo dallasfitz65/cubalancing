@@ -1,3 +1,4 @@
+import {validateSourceDates} from '../../src/business-date.mjs';
 import {customModuleId,validateCustomModules} from '../../src/custom-modules.mjs';
 import {validModules,resolveModules,moduleAllowed} from '../../src/module-registry.mjs';
 import {getDatabase} from '@netlify/database';
@@ -14,6 +15,7 @@ const sessionCookie='__Host-abacus_session';
 function token(req){const item=(req.headers.get('cookie')||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(sessionCookie+'='));return item?.slice(sessionCookie.length+1)||'';}
 function checkOrigin(req){const origin=req.headers.get('origin');if(origin&&origin!==new URL(req.url).origin)throw Error('Invalid origin');if(req.headers.get('sec-fetch-site')==='cross-site')throw Error('Cross-site request denied');}
 function validateSetting(key,value){
+ if(key==='source-dates')return validateSourceDates(value);
  if(key==='core-system'&&['xp2','datasafe','portico'].includes(value))return value;
  if(key==='sign-convention'&&['credit-negative','natural','reverse-all'].includes(value))return value;
  if(key==='enabled-modules'&&validModules(value))return value;
