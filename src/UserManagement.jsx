@@ -6,7 +6,7 @@ import UserAction from './UserAction.jsx';
 import {visiblePlatformUser} from './platform-readiness.mjs';
 
 export default function UserManagement({selectedCU,initialScope='all'}){
- const addDialog=useRef(null),accessDialog=useRef(null),platformDialog=useRef(null);
+ const addDialog=useRef(null),accessDialog=useRef(null);
  const emailDialog=useRef(null),[emailUser,setEmailUser]=useState(null),[loginEmail,setLoginEmail]=useState(''),[emailOwnerPassword,setEmailOwnerPassword]=useState('');
  const [emailReady,setEmailReady]=useState(false),[displayName,setDisplayName]=useState(''),[ownerConfirm,setOwnerConfirm]=useState(''),[editName,setEditName]=useState(''),[scope,setScope]=useState(initialScope);
  const [users,setUsers]=useState([]),[creditUnions,setCreditUnions]=useState([]),[username,setUsername]=useState(''),[password,setPassword]=useState('');
@@ -14,7 +14,7 @@ export default function UserManagement({selectedCU,initialScope='all'}){
  const [error,setError]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false),[showPassword,setShowPassword]=useState(false);
  const [accessUser,setAccessUser]=useState(null),[accessCU,setAccessCU]=useState(''),[accessRole,setAccessRole]=useState('reconciler');
  const [currentUserId,setCurrentUserId]=useState(null);
- const [owner,setOwner]=useState(false),[platformUser,setPlatformUser]=useState(null),[platformRole,setPlatformRole]=useState('user'),[ownerPassword,setOwnerPassword]=useState('');
+ const [owner,setOwner]=useState(false),[editRole,setEditRole]=useState('user');
  async function refresh(){
   try{
    const [accounts,tenants,current,status]=await Promise.all([accountAPI('users'),tenantAPI('tenants'),accountAPI('me'),accountAPI('status')]);
@@ -58,21 +58,20 @@ export default function UserManagement({selectedCU,initialScope='all'}){
   }catch(e){setError('Institution access was NOT saved: '+e.message);}
   finally{setBusy(false);}
  }
- function openPlatformRole(user){
-  if(!owner||!user.active)return;
-  setPlatformUser(user);setPlatformRole(user.role==='admin'?'user':'admin');setOwnerPassword('');setError('');platformDialog.current?.showModal();
- }
- async function savePlatformRole(e){
-  e.preventDefault();if(busy||!platformUser||!ownerPassword)return;
-  setBusy(true);setError('');
+ function openEmail(user){setEmailUser(user);setEditName(user.display_name||user.username);setLoginEmail(user.login_email||'');setEditRole(user.isPlatformOwner?'owner':user.role);setEmailOwnerPassword('');setError('');emailDialog.current?.showModal();}
+ async function saveEmail(e){
+  e.preventDefault();if(busy||!emailUser)return;setBusy(true);setError('');
   try{
-   await accountAPI('set-platform-role',{id:platformUser.id,role:platformRole,password:ownerPassword});
-   setOwnerPassword('');platformDialog.current?.close();
-   setMessage('Platform role changed. The affected user must sign in again.');await refresh();
-  }catch(e){setError('Platform role change rejected: '+e.message);}finally{setBusy(false);}
+   const roleChanged=!emailUser.isPlatformOwner&&editRole!==emailUser.role;
+   const result=await accountAPI('set-login-email',{id:emailUser.id,email:loginEmail.trim(),displayName:editName.trim(),password:emailOwnerPassword,...(roleChanged?{role:editRole}:{})});
+   setEmailOwnerPassword('');if(result.reauthenticationRequired){window.location.reload();return;}emailDialog.current?.close();setMessage(roleChanged?'User profile and platform role updated. Affected sessions revoked.':'User profile updated. Affected sessions revoked.');await refresh();
+  }catch(e){setError(e.message);}finally{setBusy(false);}
  }
- function openEmail(user){setEmailUser(user);setEditName(user.display_name||user.username);setLoginEmail(user.login_email||'');setEmailOwnerPassword('');setError('');emailDialog.current?.showModal();}
- async function saveEmail(e){e.preventDefault();if(busy||!emailUser)return;setBusy(true);setError('');try{const result=await accountAPI('set-login-email',{id:emailUser.id,email:loginEmail.trim(),displayName:editName.trim(),password:emailOwnerPassword});setEmailOwnerPassword('');if(result.reauthenticationRequired){window.location.reload();return;}emailDialog.current?.close();setMessage('User profile updated. Affected sessions revoked.');await refresh();}catch(e){setError(e.message);}finally{setBusy(false);}}
+ function editInstitutionFromProfile(){
+  if(!emailUser||busy)return;
+  if((editName!==(emailUser.display_name||emailUser.username)||loginEmail!==(emailUser.login_email||'')||editRole!==(emailUser.isPlatformOwner?'owner':emailUser.role))&&!window.confirm('Discard unsaved profile changes and edit institution access?'))return;
+  setEmailOwnerPassword('');emailDialog.current?.close();editAccess(emailUser);
+ }
  async function remove(user){
   if(busy)return;
   if(!window.confirm('Remove '+user.username+' from ABACUS? This disables their login and all credit union assignments. Reconciliation and audit history will be retained.'))return;
@@ -99,16 +98,15 @@ export default function UserManagement({selectedCU,initialScope='all'}){
  {!creditUnions.length&&<p role="status">Add an active credit union in Credit Union Management before creating users.</p>}
  <label>Show users <select value={scope} onChange={e=>setScope(e.target.value)}><option value="all">All users</option><option value="unassigned">No credit union assignment</option>{creditUnions.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select></label>
  <div className="table-scroll"><table><thead><tr><th>USER</th><th>EMAIL / SIGN-IN</th><th>PLATFORM ROLE</th><th>ASSIGNED CREDIT UNIONS</th><th>STATUS</th><th>ACTIONS</th></tr></thead>
- <tbody>{users.filter(u=>visiblePlatformUser(u,scope)).map(u=><tr key={u.id}><td>{u.display_name||u.username}</td><td>{u.login_email||u.username}<small style={{display:'block'}}>{u.email_only?'Email code':u.role==='admin'?'Administrator · password':u.login_email?'Email code when enabled':'Password · email not enrolled'}</small></td><td>{u.role}</td>
+ <tbody>{users.filter(u=>visiblePlatformUser(u,scope)).map(u=><tr key={u.id}><td>{u.display_name||u.username}</td><td>{u.login_email||u.username}<small style={{display:'block'}}>{u.email_only?'Email code':u.role==='admin'?'Administrator · password':u.login_email?'Email code when enabled':'Password · email not enrolled'}</small></td><td>{u.isPlatformOwner?'Owner':u.role==='admin'?'Platform administrator':'User'}</td>
  <td>{u.credit_unions?.length?u.credit_unions.map(c=>c.name+' ('+c.role+')').join(', '):<strong>Not assigned — administrator setup required</strong>}</td>
  <td>{u.active?'Active':'Disabled'}</td><td><div className="user-row-actions">
  <UserAction icon="institution" label="Edit institution access" disabled={busy||!u.active||!creditUnions.length||(currentUserId!=null&&String(u.id)===currentUserId)} tooltip={currentUserId!=null&&String(u.id)===currentUserId?'Another authorized institution admin must change your access':'Edit institution access'} onClick={()=>editAccess(u)}/>
  {owner&&u.active&&<UserAction icon="edit" label="Edit user profile" disabled={busy} onClick={()=>openEmail(u)}/>}
- {owner&&String(u.id)!==currentUserId&&!u.isPlatformOwner&&!u.email_only&&<UserAction icon="shield" label="Change platform role" disabled={busy||!u.active} onClick={()=>openPlatformRole(u)}/>}
  <UserAction icon={u.active?'disable':'enable'} label={u.active?'Disable user':'Enable user'} disabled={busy} onClick={()=>change(u)}/>
  <UserAction icon="delete" label={'Delete user '+u.username} tooltip={u.role==='admin'?'Administrators must be deactivated or transferred before removal':'Delete user'} disabled={busy||u.role==='admin'} onClick={()=>remove(u)}/>
  </div></td></tr>)}</tbody></table></div>
- <dialog ref={emailDialog} className="tenant-add-dialog"><h2>Edit User</h2><form className="tenant-add-form" onSubmit={saveEmail}><label>User Name<input required maxLength={150} value={editName} onChange={e=>setEditName(e.target.value)}/></label><label>User Email<input type="email" required={emailUser?.email_only} value={loginEmail} onChange={e=>setLoginEmail(e.target.value)}/></label><label>Confirm platform owner password<input type="password" required autoComplete="current-password" value={emailOwnerPassword} onChange={e=>setEmailOwnerPassword(e.target.value)}/></label><p>Confirm the mailbox belongs to this user before saving. Platform owners and administrators still require password authentication; registering an email does not enable email-only login for these accounts. Saving revokes affected sessions, including your own if editing your account.</p>{error&&<p role="alert">{error}</p>}<button type="button" disabled={busy} onClick={()=>{setEmailOwnerPassword('');emailDialog.current?.close();}}>Cancel</button><button type="submit" disabled={busy||!emailOwnerPassword}>Save user</button></form></dialog>
+ <dialog ref={emailDialog} className="tenant-add-dialog"><h2>Edit User</h2><form className="tenant-add-form" onSubmit={saveEmail}><label>User Name<input required maxLength={150} value={editName} onChange={e=>setEditName(e.target.value)}/></label><label>User Email<input type="email" required={emailUser?.email_only} value={loginEmail} onChange={e=>setLoginEmail(e.target.value)}/></label><label>Platform role<select aria-label="Platform role" value={editRole} disabled={busy||emailUser?.isPlatformOwner||String(emailUser?.id)===currentUserId||emailUser?.email_only} onChange={e=>setEditRole(e.target.value)}><option value="user">User</option><option value="admin">Platform administrator</option><option value="owner" disabled>Owner</option></select></label>{emailUser?.isPlatformOwner?<p>Platform ownership is protected and cannot be changed here.</p>:emailUser?.email_only?<p>Email-only users may be assigned credit union administrator access, but platform administrators require password sign-in.</p>:<p>Platform administrators have elevated platform access. Changing this role requires owner confirmation.</p>}<div><strong>Credit union access</strong><p>{emailUser?.credit_unions?.length?emailUser.credit_unions.map(c=>c.name+' ('+c.role+')').join(', '):'No credit union assignment'}</p><button type="button" disabled={busy||!creditUnions.length||String(emailUser?.id)===currentUserId} onClick={editInstitutionFromProfile}>Edit credit union role</button></div><label>Confirm platform owner password<input type="password" required autoComplete="current-password" value={emailOwnerPassword} onChange={e=>setEmailOwnerPassword(e.target.value)}/></label><p>Confirm the mailbox belongs to this user before saving. Platform owners and administrators still require password authentication; registering an email does not enable email-only login for these accounts. Saving revokes affected sessions, including your own if editing your account.</p>{error&&<p role="alert">{error}</p>}<button type="button" disabled={busy} onClick={()=>{setEmailOwnerPassword('');emailDialog.current?.close();}}>Cancel</button><button type="submit" disabled={busy||!emailOwnerPassword}>Save user</button></form></dialog>
  <dialog ref={addDialog} className="tenant-add-dialog" aria-labelledby="add-user-title" onCancel={e=>{if(busy)e.preventDefault();}}>
   <div className="dialog-head"><h2 id="add-user-title">Add User</h2><button type="button" aria-label="Close add user dialog" disabled={busy} onClick={()=>{setOwnerConfirm('');setPassword('');addDialog.current?.close();}}>✕</button></div>
   <form className="tenant-add-form" onSubmit={add}>
@@ -145,18 +143,7 @@ export default function UserManagement({selectedCU,initialScope='all'}){
    <div className="tenant-add-actions"><button type="button" disabled={busy} onClick={()=>accessDialog.current?.close()}>Cancel</button><button type="submit" className="primary" disabled={busy||!accessCU}>{busy?'Saving…':'Save institution access'}</button></div>
   </form>
  </dialog>
- <dialog ref={platformDialog} className="tenant-add-dialog" aria-labelledby="platform-role-title">
- <div className="dialog-head"><h2 id="platform-role-title">Owner-only platform role change</h2><button type="button" disabled={busy} aria-label="Close platform role dialog" onClick={()=>platformDialog.current?.close()}>✕</button></div>
- <form className="tenant-add-form" onSubmit={savePlatformRole}>
-  <p>User: <strong>{platformUser?.username}</strong></p>
-  <label htmlFor="platform-target-role">New platform role</label>
-  <select id="platform-target-role" value={platformRole} onChange={e=>setPlatformRole(e.target.value)}><option value="user">User</option><option value="admin">Platform administrator</option></select>
-  <label htmlFor="platform-owner-password">Confirm owner password</label>
-  <input id="platform-owner-password" type="password" autoComplete="current-password" value={ownerPassword} onChange={e=>setOwnerPassword(e.target.value)} required/>
-  <p className="user-dialog-note">A configured platform owner ID and password reauthentication are required on the server. This grants global administration and revokes the affected user's sessions.</p>
-  {error&&<p role="alert" className="error">{error}</p>}
-  <div className="tenant-add-actions"><button type="button" disabled={busy} onClick={()=>platformDialog.current?.close()}>Cancel</button><button className="primary" type="submit" disabled={busy||!ownerPassword}>Confirm platform role</button></div>
- </form></dialog>
+
  {error&&<p role="alert" className="error">{error}</p>}{message&&<p role="status">{message}</p>}
  </section>;
 }
