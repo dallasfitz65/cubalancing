@@ -1,3 +1,5 @@
+import SourceFileMapping from './SourceFileMapping.jsx';
+import {eligibleProcessedName,assertDistinctDirectory} from './processed-folder.mjs';
 import './dark-mode.css';
 import SourceDateSettings from './SourceDateSettings.jsx';
 import {DEFAULT_SOURCE_DATES,validateSourceDates,latestBusinessDay,localDate,eligibleSourceName,selectDateCandidates,matchesSourceDate} from './business-date.mjs';
@@ -152,12 +154,15 @@ function App({account,onLogout,onPasswordChanged}){
  const [aiIntegration,setAiIntegration]=useState({provider:'local-rules',baseUrl:'',model:'',authMethod:'oauth-sso'}),[aiIntegrationSaving,setAiIntegrationSaving]=useState(false),[aiIntegrationNotice,setAiIntegrationNotice]=useState(''),[aiIntegrationVersion,setAiIntegrationVersion]=useState(0),[aiPlatformReady,setAiPlatformReady]=useState(false);
  const [unions,setUnions]=useState([{id:'local-demo',name:'Demo Credit Union'}]),[activeCU,setActiveCU]=useState('local-demo'),[serverVersion,setServerVersion]=useState(null),[cuName,setCUName]=useState('Demo Credit Union'),[nameSaving,setNameSaving]=useState(false);
  const [savedCUName,setSavedCUName]=useState('');
+ const [processedConfig,setProcessedConfig]=useState({scope:null,handle:null,revision:0}),[processedStatus,setProcessedStatus]=useState('');
  const [sourceDates,setSourceDates]=useState(DEFAULT_SOURCE_DATES),[processingDate,setProcessingDate]=useState(()=>latestBusinessDay(localDate()));
  const folderScope=account.role==='guest'?`local-browser:${activeCU}`:`user:${account.id}:${activeCU}`;
  const settingsReady=settingsReadyFlag&&settingsLoadedScope===folderScope;
- const dateScanKey=JSON.stringify([folderScope,processingDate,sourceDates]);
+ const processedReady=processedConfig.scope===folderScope,processedFolder=processedReady?processedConfig.handle:null;
+ const dateScanKey=JSON.stringify([folderScope,processingDate,sourceDates,processedConfig.revision]);
  const dateScanRef=useRef(dateScanKey);dateScanRef.current=dateScanKey;
  const dateEligible=name=>eligibleSourceName(name,coreSystem,processingDate,sourceDates);
+ const processedEligible=name=>eligibleProcessedName(name,coreSystem,processingDate,sourceDates);
  const centralTenant=account.role!=='guest'&&isServerTenant(activeCU);
  const canAdminMapping=centralTenant&&unions.some(u=>u.id===activeCU&&u.active===true&&u.membership_role==='admin');
  const [moduleConfig,setModuleConfig]=useState({scope:null,enabled:[]});
@@ -304,9 +309,29 @@ function App({account,onLogout,onPasswordChanged}){
   })();
   return()=>{active=false;};
  },[folderScope]);
+ useEffect(()=>{let active=true;setProcessedStatus('');
+  getSetting(folderScope,'processed-folder').then(handle=>{
+   if(active)setProcessedConfig(prev=>({scope:folderScope,handle:handle?.kind==='directory'?handle:null,revision:prev.revision+1}));
+  }).catch(e=>{if(active){setProcessedConfig(prev=>({scope:folderScope,handle:null,revision:prev.revision+1}));setProcessedStatus('Processed folder settings unavailable: '+e.message);}});
+  return()=>{active=false;};
+ },[folderScope]);
+ async function readProcessedFiles(input,isCancelled){
+  if(!processedFolder||!sourceDates.enabled||!Object.values(sourceDates.roles).includes('previous'))return [];
+  try{
+   await assertDistinctDirectory(processedFolder,input,outputFolder);
+   if(isCancelled())return [];
+   if(typeof processedFolder.queryPermission!=='function'||await processedFolder.queryPermission({mode:'read'})!=='granted'){
+    if(isCancelled())return [];
+    throw Error('Processed folder needs permission. Select it again to read prior-business-day reports.');
+   }
+   const entries=await scanInputTree(processedFolder,isCancelled,processedEligible);
+   if(!isCancelled())setProcessedStatus(entries.length+' prior-business-day report(s) found in Processed. Source files remain untouched.');
+   return entries;
+  }catch(e){if(isCancelled())return [];setProcessedStatus('Processed folder scan stopped: '+e.message);throw e;}
+ }
  // Startup recovery never prompts for folder permissions: browser access must already be granted.
  useEffect(()=>{
-  if(!modulesReady||!settingsReady||folderConnection!=='ready'||!folder||coreSystem!=='xp2'||!activeCU)return;
+  if(!modulesReady||!settingsReady||!processedReady||folderConnection!=='ready'||!folder||coreSystem!=='xp2'||!activeCU)return;
   if(startupScanRef.current?.scope===folderScope&&startupScanRef.current?.folder===folder&&startupScanRef.current?.dateScanKey===dateScanKey)return;
   let cancelled=false;
   setStartupNotice('Checking saved input folder and available reconciliation reports…');
@@ -317,7 +342,9 @@ function App({account,onLogout,onPasswordChanged}){
      return;
     }
     const list=await scanInputTree(folder,()=>cancelled,dateEligible);
+    list.push(...await readProcessedFiles(folder,()=>cancelled));
     if(cancelled)return;
+    if(list.length>200)throw Error('More than 200 matching files across Input and Processed; no partial import was staged.');
     const found=classifyCoreFiles(list,coreSystem).filter(c=>!c.role||roleAllowed(c.role,enabledModules));
     setCandidates(found);
     const {files:selected,duplicates:duplicateRoles,ignored}=selectUniqueSourceFiles(found);
@@ -338,7 +365,7 @@ function App({account,onLogout,onPasswordChanged}){
    }
   })();
   return()=>{cancelled=true;};
- },[activeCU,folderScope,settingsReady,folderConnection,folder,coreSystem,moduleKey,modulesReady,dateScanKey]);
+ },[activeCU,folderScope,settingsReady,folderConnection,folder,coreSystem,moduleKey,modulesReady,dateScanKey,processedReady,outputFolder]);
  useEffect(()=>{let active=true;setOutputFolder(null);setOutputFolderStatus('');getSetting(folderScope,'output-folder').then(async handle=>{if(!active||!handle||handle.kind!=='directory')return;setOutputFolder(handle);const permission=typeof handle.queryPermission==='function'?await handle.queryPermission({mode:'readwrite'}):'prompt';if(active&&permission!=='granted')setOutputFolderStatus('Output folder saved; browser write permission may need renewal.');}).catch(e=>{if(active)setOutputFolderStatus('Output folder settings unavailable: '+e.message);});return()=>{active=false;};},[folderScope]);
  useEffect(()=>{
   let active=true;
@@ -474,16 +501,35 @@ function App({account,onLogout,onPasswordChanged}){
   const eft=selected.eftday?' EFT Core Day Totals: '+selected.eftday.name+'.':'';
   setFolderStatus((sourceDates.enabled?'Business date '+processingDate+'. ':'')+loaded+' of '+found.length+' recognized reports loaded automatically.'+eft+(duplicates.size?' Duplicate roles withheld: '+[...duplicates].join(', ')+'.':'')+(ignored.length?' Optional ATM variant ignored: '+ignored.join(', ')+'.':'')+' Verify dates and report contents before relying on results. Files are retained only for this browser session; reconnect the folder for future startups.');
  }
- async function chooseFolder(){startupScanRef.current=null;if(!window.showDirectoryPicker){setFolderPreferenceStatus('This browser uses a one-session folder picker. Select the folder to load its source files; reselect it after refreshing or signing in again. For remembered folder access use current Chrome or Edge on macOS.');folderInput.current?.click();return;}try{const handle=await window.showDirectoryPicker({mode:'read'});setFolder(handle);setSessionFolderName('');setFolderConnection('ready');try{await rememberFolder(handle,folderScope);setFolderPreferenceStatus('Folder access saved on this browser and device.');}catch(error){setFolderPreferenceStatus('Folder connected for this session, but browser permission could not be remembered: '+error.message);}if(centralTenant){try{await persistPreference('folder-name',handle.name);setBackendFolderName(handle.name);setFolderPreferenceStatus('Folder name saved in credit union database; permission saved locally on this device.');}catch(e){setFolderPreferenceStatus(e.message?.includes('Credit union administrator required')?'Folder connected on this device. Saving its display name for the credit union requires a credit union administrator; scanning and local imports still work.':'Folder connected locally; the optional server folder name could not be saved: '+e.message);}}await checkFolder(handle);}catch(e){if(e.name!=='AbortError')setFolderStatus(e.message);}}
+ async function chooseFolder(){startupScanRef.current=null;if(!window.showDirectoryPicker){setFolderPreferenceStatus('This browser uses a one-session folder picker. Select the folder to load its source files; reselect it after refreshing or signing in again. For remembered folder access use current Chrome or Edge on macOS.');folderInput.current?.click();return;}try{const handle=await window.showDirectoryPicker({mode:'read'});await assertDistinctDirectory(handle,processedFolder);setFolder(handle);setSessionFolderName('');setFolderConnection('ready');try{await rememberFolder(handle,folderScope);setFolderPreferenceStatus('Folder access saved on this browser and device.');}catch(error){setFolderPreferenceStatus('Folder connected for this session, but browser permission could not be remembered: '+error.message);}if(centralTenant){try{await persistPreference('folder-name',handle.name);setBackendFolderName(handle.name);setFolderPreferenceStatus('Folder name saved in credit union database; permission saved locally on this device.');}catch(e){setFolderPreferenceStatus(e.message?.includes('Credit union administrator required')?'Folder connected on this device. Saving its display name for the credit union requires a credit union administrator; scanning and local imports still work.':'Folder connected locally; the optional server folder name could not be saved: '+e.message);}}await checkFolder(handle);}catch(e){if(e.name!=='AbortError')setFolderStatus(e.message);}}
  async function chooseOutputFolder(){
   if(!window.showDirectoryPicker){setOutputFolderStatus('Persistent output folder selection requires a browser supporting directory access, such as current Chrome or Edge.');return;}
   try{
    const handle=await window.showDirectoryPicker({mode:'readwrite'});
    if(!handle||handle.kind!=='directory')return;
+   await assertDistinctDirectory(handle,processedFolder);
    // Permission is requested by the browser and scoped to this user's device.
    setSavedPdf(null);setPdfPreview(null);setOutputFolder(handle);setOutputFolderStatus('Output folder selected. Consolidated balancing PDFs will be saved here when write permission is granted.');
    try{await saveSetting(folderScope,'output-folder',handle);}catch(e){setOutputFolderStatus('Output folder selected for this session, but could not be remembered: '+e.message);}
   }catch(e){if(e.name!=='AbortError')setOutputFolderStatus('Output folder selection failed: '+e.message);}
+ }
+ async function chooseProcessedFolder(){
+  if(!window.showDirectoryPicker){setProcessedStatus('Processed folder access requires a browser supporting directory selection, such as current Chrome or Edge.');return;}
+  const scope=folderScope;
+  try{
+   const handle=await window.showDirectoryPicker({mode:'read'});
+   await assertDistinctDirectory(handle,folder,outputFolder);
+   if(JSON.parse(dateScanRef.current)[0]!==scope)return;
+   await saveSetting(scope,'processed-folder',handle);
+   if(JSON.parse(dateScanRef.current)[0]!==scope)return;
+   if(sourceDates.enabled)resetDateFiles();
+   setProcessedConfig(prev=>({scope,handle,revision:prev.revision+1}));setProcessedStatus('Processed folder saved. Prior-day files can be read; automatic movement awaits approved daily-close workflow.');
+  }catch(e){if(e.name!=='AbortError')setProcessedStatus('Processed folder selection failed: '+e.message);}
+ }
+ async function clearProcessedFolder(){
+  const scope=folderScope;
+  try{await deleteSetting(scope,'processed-folder');if(JSON.parse(dateScanRef.current)[0]!==scope)return;if(sourceDates.enabled)resetDateFiles();setProcessedConfig(prev=>({scope,handle:null,revision:prev.revision+1}));setProcessedStatus('Processed folder selection cleared. No files were deleted.');}
+  catch(e){setProcessedStatus('Could not clear processed folder: '+e.message);}
  }
  async function clearOutputFolder(){
   try{await deleteSetting(folderScope,'output-folder');setOutputFolder(null);setSavedPdf(null);setPdfPreview(null);setOutputFolderStatus('Output folder selection cleared. No files were deleted.');}
@@ -498,6 +544,7 @@ function App({account,onLogout,onPasswordChanged}){
   }catch(e){setFolderPreferenceStatus('Could not clear input folder: '+e.message);}
  }
  async function checkFolder(handle=folder){
+  if(!processedReady){setFolderStatus('Folder settings are still loading. Try scanning again.');return;}
   if(!handle){setFolderStatus('No persistent folder handle is available. Select the input folder again.');return;}
   try{
     if(handle.queryPermission&&await handle.queryPermission({mode:'read'})!=='granted'){
@@ -509,6 +556,7 @@ function App({account,onLogout,onPasswordChanged}){
     const scanKey=dateScanKey;
     if(sourceDates.enabled)resetDateFiles();
     const list=await scanInputTree(handle,()=>dateScanRef.current!==scanKey,dateEligible);
+    list.push(...await readProcessedFiles(handle,()=>dateScanRef.current!==scanKey));
     if(dateScanRef.current!==scanKey)return;
     stageFiles(list);
   }catch(e){setCandidates([]);setFolderStatus((e?.name==='NotAllowedError'||e?.name==='SecurityError'?'Browser blocked folder access. Click Choose input folder and select it again. If you use Safari, folder access must be selected again each session. ':'Folder scan stopped: ')+e.message);}
@@ -643,12 +691,15 @@ function App({account,onLogout,onPasswordChanged}){
  
  {allowed('drafts')&&page==='drafts'&&coreSystem==='xp2'&&<ShareDrafts autoRun={false} files={files} busy={busy} data={draftResult} setData={value=>{setDraftResult(value?{...value,completedAt:Date.now()}:null);if(value)recordAction('draft_checks',value.checks.some(c=>c.ok===false)?'exception':'completed');}}/>}
  {page==='settings'&&settingsTab==='folders'&&<div className="sc-body"><section id="folder-import" aria-label="Folder import &amp; file coverage" className="folder-settings" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!busy)stageFiles(e.dataTransfer.files);}}>
- <SourceDateSettings key={folderScope+JSON.stringify(sourceDates)} config={sourceDates} date={processingDate} onDate={changeProcessingDate} onSave={saveSourceDates} canEdit={settingsReady&&(account.role==='guest'||canAdminMapping)} busy={busy||!settingsReady} core={coreSystem}/><div className="sc-simple"><h2>Input &amp; output folders</h2><p>Folder access belongs to this browser on this computer. Other users and devices are unaffected.</p><small className="sc-local-scope">Only this browser</small>
+ <SourceDateSettings key={folderScope+JSON.stringify(sourceDates)} config={sourceDates} date={processingDate} onDate={changeProcessingDate} onSave={saveSourceDates} canEdit={settingsReady&&(account.role==='guest'||canAdminMapping)} busy={busy||!settingsReady} core={coreSystem}/><div className="sc-simple"><h2>Input, Processed &amp; Output folders</h2><p>Folder access belongs to this browser on this computer. Other users and devices are unaffected.</p><small className="sc-local-scope">Only this browser</small>
  <div className={'sc-folder-row '+(folderConnection==='reconnect'?'sc-folder-warning':'')}><div><strong className="abacus-folder-label"><NavigationIcon id="folder"/> Input folder · {folder?.name||sessionFolderName||'Not set'} <span className={'abacus-folder-state '+(folderConnection==='ready'?'is-ready':'')}>{folderConnection==='ready'?'Connected':folderConnection==='reconnect'?'Reconnect':folderConnection==='checking'?'Checking':'Not set'}</span></strong><p>{folderConnection==='reconnect'?'Saved, but the browser needs permission again.':folderConnection==='ready'?'Connected on this computer.':folderConnection==='checking'?'Checking saved folder access…':'Choose the folder containing daily core reports.'}</p></div><div className="sc-folder-actions"><button type="button" className="primary" disabled={busy||folderConnection==='checking'} onClick={()=>folder?checkFolder():chooseFolder()}>{folderConnection==='reconnect'&&folder?'Reconnect':folder?'Scan folder':'Choose folder'}</button>{folder&&<button type="button" disabled={busy} onClick={chooseFolder}>Change</button>}{(folder||sessionFolderName||backendFolderName)&&<button type="button" disabled={busy} onClick={clearInputFolder}>Clear</button>}</div></div>
  {folderPreferenceStatus&&<p className="folder-inline-status" role="status">{folderPreferenceStatus}</p>}
+ <div className="sc-folder-row"><div><strong className="abacus-folder-label"><NavigationIcon id="folder"/> Processed folder · {processedFolder?.name||'Not set'} <span className="abacus-folder-state">{processedFolder?'Selected':'Not set'}</span></strong><p>Archive for processed source files and previous-business-day reports. Automatic file movement requires the daily-close workflow.</p></div><div className="sc-folder-actions"><button type="button" disabled={busy||!processedReady} onClick={chooseProcessedFolder}>{processedFolder?'Change / reconnect':'Choose folder'}</button>{processedFolder&&<button type="button" disabled={busy} onClick={clearProcessedFolder}>Clear</button>}</div></div>
+ {processedStatus&&<p className="folder-inline-status" role="status">{processedStatus}</p>}
  <div className="sc-folder-row"><div><strong className="abacus-folder-label"><NavigationIcon id="folder"/> Output folder · {outputFolder?.name||'Not set'} <span className="abacus-folder-state">{outputFolder?'Selected':'Not set'}</span></strong><p>Where consolidated balancing reports will be saved.</p></div><div className="sc-folder-actions"><button type="button" disabled={busy} onClick={chooseOutputFolder}>{outputFolder?'Change folder':'Choose folder'}</button>{outputFolder&&<button type="button" disabled={busy} onClick={clearOutputFolder}>Clear</button>}</div></div>
  {outputFolderStatus&&<p className="folder-inline-status" role="status">{outputFolderStatus}</p>}
  <h3>Last scan</h3><p role="status">{folderStatus||startupNotice||(folderConnection==='reconnect'?'Reconnect to scan.':folderConnection==='ready'?'Scan the connected folder to review recognized reports.':'Choose an input folder to scan reports.')}</p></div>
+ <SourceFileMapping core={coreSystem} enabledModules={enabledModules} config={sourceDates} date={processingDate} files={files} candidates={candidates}/>
  <details className="source-coverage-details sc-file-details"><summary><strong>View File Details</strong> · {candidates.length} files found</summary>
  {coreIngestion(coreSystem).adapter&&candidates.length>0&&<section aria-label="Module file readiness" style={{padding:'12px 0'}}>
   <div className="source-coverage-summary">{candidates.filter(c=>c.role).length} / {candidates.length} files assigned · {candidates.filter(c=>!c.role).length} need review</div>
