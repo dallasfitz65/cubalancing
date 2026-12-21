@@ -3,6 +3,7 @@ import {accountAPI} from './Login.jsx';
 import {tenantAPI} from './tenant-api.mjs';
 import './user-actions.css';
 import UserAction from './UserAction.jsx';
+import {visiblePlatformUser} from './platform-readiness.mjs';
 
 export default function UserManagement({selectedCU,initialScope='all'}){
  const addDialog=useRef(null),accessDialog=useRef(null),platformDialog=useRef(null);
@@ -98,7 +99,7 @@ export default function UserManagement({selectedCU,initialScope='all'}){
  {!creditUnions.length&&<p role="status">Add an active credit union in Credit Union Management before creating users.</p>}
  <label>Show users <select value={scope} onChange={e=>setScope(e.target.value)}><option value="all">All users</option><option value="unassigned">No credit union assignment</option>{creditUnions.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select></label>
  <div className="table-scroll"><table><thead><tr><th>USER</th><th>EMAIL / SIGN-IN</th><th>PLATFORM ROLE</th><th>ASSIGNED CREDIT UNIONS</th><th>STATUS</th><th>ACTIONS</th></tr></thead>
- <tbody>{users.filter(u=>scope==='all'||scope==='unassigned'&&u.role!=='admin'&&!u.credit_unions?.length||u.credit_unions?.some(c=>c.id===scope)).map(u=><tr key={u.id}><td>{u.display_name||u.username}</td><td>{u.login_email||u.username}<small style={{display:'block'}}>{u.email_only?'Email code':u.role==='admin'?'Administrator · password':u.login_email?'Email code when enabled':'Password · email not enrolled'}</small></td><td>{u.role}</td>
+ <tbody>{users.filter(u=>visiblePlatformUser(u,scope)).map(u=><tr key={u.id}><td>{u.display_name||u.username}</td><td>{u.login_email||u.username}<small style={{display:'block'}}>{u.email_only?'Email code':u.role==='admin'?'Administrator · password':u.login_email?'Email code when enabled':'Password · email not enrolled'}</small></td><td>{u.role}</td>
  <td>{u.credit_unions?.length?u.credit_unions.map(c=>c.name+' ('+c.role+')').join(', '):<strong>Not assigned — administrator setup required</strong>}</td>
  <td>{u.active?'Active':'Disabled'}</td><td><div className="user-row-actions">
  <UserAction icon="institution" label="Edit institution access" disabled={busy||!u.active||!creditUnions.length||(currentUserId!=null&&String(u.id)===currentUserId)} tooltip={currentUserId!=null&&String(u.id)===currentUserId?'Another authorized institution admin must change your access':'Edit institution access'} onClick={()=>editAccess(u)}/>

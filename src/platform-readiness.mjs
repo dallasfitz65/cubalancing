@@ -13,3 +13,9 @@ export function setupChecks(detail,members,id){
   {label:'Credit union administrator',ok:members.some(u=>u.credit_unions.some(c=>c.id===id&&c.role==='admin')),note:'',target:'users'}
  ];
 }
+
+// Display preference only: keep admin99 out of user management, not auth or auditing.
+export function visiblePlatformUser(user,scope='all'){
+ if(String(user.username||'').trim().toLowerCase()==='admin99')return false;
+ return scope==='all'||scope==='unassigned'&&user.role!=='admin'&&!user.credit_unions?.length||Boolean(user.credit_unions?.some(c=>c.id===scope));
+}
