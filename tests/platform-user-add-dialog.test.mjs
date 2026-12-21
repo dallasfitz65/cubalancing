@@ -27,3 +27,13 @@ test('add dialog uses existing secure backend and assigns user atomically',()=>{
  assert.match(auth,/INSERT INTO abacus_user_credit_unions/);
  assert.doesNotMatch(ui,/Download password|Export passwords/);
 });
+
+import {visiblePlatformUser} from '../src/platform-readiness.mjs';
+test('admin99 is hidden from all user-list scopes without hiding other administrators',()=>{
+ const hidden={username:'AdMiN99',role:'admin',credit_unions:[{id:'cu-a'}]};
+ for(const scope of ['all','cu-a','cu-b','unassigned'])assert.equal(visiblePlatformUser(hidden,scope),false);
+ assert.equal(visiblePlatformUser({username:'admin98',role:'admin',credit_unions:[{id:'cu-a'}]},'cu-a'),true);
+ assert.equal(visiblePlatformUser({username:'member',role:'user',credit_unions:[]},'unassigned'),true);
+ assert.equal(visiblePlatformUser({username:'member',role:'user',credit_unions:[{id:'cu-a'}]},'cu-b'),false);
+ assert.match(ui,/users\.filter\(u=>visiblePlatformUser\(u,scope\)\)/);
+});
