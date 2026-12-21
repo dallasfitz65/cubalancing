@@ -56,5 +56,5 @@ test('recursive folder sweep limits files and rejects partial import',()=>{
  assert.match(main,/entry.kind==='directory'\)pending.push\(entry\)/);
  assert.match(main,/if\(files.length>=200\)throw Error/);
  assert.match(main,/no partial import was staged/);
- assert.match(main,/const list=await scanInputTree\(handle\);\s*stageFiles\(list\)/);
+ assert.match(main,/const list=await scanInputTree\(handle,.*dateEligible\);\s*if\(dateScanRef.current!==scanKey\)return;\s*stageFiles\(list\)/);
 });
