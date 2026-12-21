@@ -1,0 +1,9 @@
+# Platform administration rollout
+- Credit union list counts unique active customer users (platform administrators are shown separately); inactive memberships/institutions are excluded. The platform owner is automatically assigned to new institutions but is not a customer user.
+- Setup checks cover verified core selection, versioned matching chart, explicitly saved GL sign convention, and a customer credit union admin. No first-run or local folder prerequisite. Unavailable checks are shown separately.
+- Manual/demo names can be edited by the platform owner. For NCUA institutions official name/charter remain fixed; edit opens tenant settings for core, GL and matching. Tenant admin membership is still required to manage reconciliation configuration.
+- Email-only onboarding needs explicitly enabled OTP, secure SMTP configuration, owner password confirmation, and existing institution admin membership. The new account is a platform user, not a platform admin. Email-only users cannot be promoted or unenrolled; legacy password accounts remain available when email configuration is incomplete. An operator must confirm the mailbox belongs to the user. No login code is automatically sent on creation.
+- Advanced Settings groups Module Builder, AI endpoint metadata, mail status, and security. DataSafe and Portico remain provisional. Reviewer role is unchanged; a new auditor role requires a separate permission design.
+
+## Deployment gate
+Apply `20261220170000_platform_onboarding.sql` before deploying the new functions; it adds display name/email-only columns and manual-tenant rename policy. Verify migrations and database isolation in a nonproduction environment, then test live SMTP delivery and complete a test email-code sign-in. Verify the owner password login remains functional. Test an unauthorized tenant operation and verify the rename audit event. Do not deploy until these checks pass.

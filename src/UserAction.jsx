@@ -1,5 +1,6 @@
 import React from 'react';
 const paths={
+ edit:<><path d="m15 5 4 4M4 20l4-1L20 7l-4-4L4 15z"/></>,
  institution:<><path d="M3 10 12 4l9 6M4 10h16M6 11v7m6-7v7m6-7v7M3 20h18"/></>,
  email:<><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></>,
  shield:<><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/></>,

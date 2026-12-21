@@ -23,3 +23,10 @@
 .pc-console .tenant-add-dialog .tenant-add-actions button{padding:10px 14px;font-size:13px;}
 .pc-console .tenant-add-dialog .tenant-ncua-query-row button{white-space:nowrap;padding:9px 14px;}
 .tenant-add-dialog .error{padding:10px;background:#fff3f3;color:#a52525;border-radius:7px;}
+.pc-console .pc-workspace:not(:disabled):hover,.pc-console .pc-workspace:focus-visible{background:#234b70;color:#fff;border-color:#234b70}
+.pc-console .pc-workspace:disabled{opacity:.55;cursor:not-allowed}
+.pc-advanced{margin-left:auto;position:relative;padding:10px;color:#41556c}
+.pc-advanced summary{cursor:pointer;font-weight:600}
+.pc-advanced>div{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.pc-config-actions{display:flex;gap:6px;flex-wrap:wrap}
+.pc-check small{display:block}

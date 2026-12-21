@@ -4,9 +4,10 @@ import {tenantAPI} from './tenant-api.mjs';
 import './user-actions.css';
 import UserAction from './UserAction.jsx';
 
-export default function UserManagement(){
+export default function UserManagement({selectedCU,initialScope='all'}){
  const addDialog=useRef(null),accessDialog=useRef(null),platformDialog=useRef(null);
  const emailDialog=useRef(null),[emailUser,setEmailUser]=useState(null),[loginEmail,setLoginEmail]=useState(''),[emailOwnerPassword,setEmailOwnerPassword]=useState('');
+ const [emailReady,setEmailReady]=useState(false),[displayName,setDisplayName]=useState(''),[ownerConfirm,setOwnerConfirm]=useState(''),[editName,setEditName]=useState(''),[scope,setScope]=useState(initialScope);
  const [users,setUsers]=useState([]),[creditUnions,setCreditUnions]=useState([]),[username,setUsername]=useState(''),[password,setPassword]=useState('');
  const [institutionRole,setInstitutionRole]=useState('reconciler'),[creditUnionId,setCreditUnionId]=useState('');
  const [error,setError]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false),[showPassword,setShowPassword]=useState(false);
@@ -15,7 +16,8 @@ export default function UserManagement(){
  const [owner,setOwner]=useState(false),[platformUser,setPlatformUser]=useState(null),[platformRole,setPlatformRole]=useState('user'),[ownerPassword,setOwnerPassword]=useState('');
  async function refresh(){
   try{
-   const [accounts,tenants,current]=await Promise.all([accountAPI('users'),tenantAPI('tenants'),accountAPI('me')]);
+   const [accounts,tenants,current,status]=await Promise.all([accountAPI('users'),tenantAPI('tenants'),accountAPI('me'),accountAPI('status')]);
+   setEmailReady(status.emailEnrollmentReady===true);
    setOwner(current?.user?.isPlatformOwner===true);
    setCurrentUserId(current?.user?.id==null?null:String(current.user.id));
    setUsers(accounts.users);setCreditUnions(tenants.tenants.filter(t=>t.active));
@@ -23,13 +25,13 @@ export default function UserManagement(){
   }catch(e){setError(e.message);}
  }
  useEffect(()=>{refresh();},[]);
- function openAdd(){setUsername('');setPassword('');setInstitutionRole('reconciler');setCreditUnionId('');setError('');setShowPassword(false);addDialog.current?.showModal();}
+ function openAdd(){setUsername('');setPassword('');setDisplayName('');setOwnerConfirm('');setInstitutionRole('reconciler');setCreditUnionId(creditUnions.some(u=>u.id===selectedCU)?selectedCU:'');setError('');setShowPassword(false);addDialog.current?.showModal();}
  async function add(e){
   e.preventDefault();if(busy)return;if(!creditUnionId){setError('Select a credit union before creating a user.');return;}
   setBusy(true);setError('');setMessage('');
   try{
-   await accountAPI('create-user',{username:username.trim(),password,role:'user',creditUnionId,institutionRole});
-   setPassword('');setUsername('');setShowPassword(false);addDialog.current?.close();setMessage('User account created and assigned to the selected credit union.');
+   await accountAPI('create-user',{username:username.trim(),password,role:'user',creditUnionId,institutionRole,displayName:displayName.trim(),...(emailReady?{emailOnly:true,ownerPassword:ownerConfirm}:{})});
+   setPassword('');setUsername('');setOwnerConfirm('');setShowPassword(false);addDialog.current?.close();setMessage(emailReady?'Email login account created. The user can request a sign-in code at the login screen.':'User account created and assigned to the selected credit union.');
    await refresh();
   }catch(e){setError(e.message);}finally{setBusy(false);}
  }
@@ -68,8 +70,8 @@ export default function UserManagement(){
    setMessage('Platform role changed. The affected user must sign in again.');await refresh();
   }catch(e){setError('Platform role change rejected: '+e.message);}finally{setBusy(false);}
  }
- function openEmail(user){setEmailUser(user);setLoginEmail(user.login_email||'');setEmailOwnerPassword('');setError('');emailDialog.current?.showModal();}
- async function saveEmail(e){e.preventDefault();if(busy||!emailUser)return;setBusy(true);setError('');try{const result=await accountAPI('set-login-email',{id:emailUser.id,email:loginEmail.trim(),password:emailOwnerPassword});setEmailOwnerPassword('');if(result.reauthenticationRequired){window.location.reload();return;}emailDialog.current?.close();setMessage('Registered email updated. Affected sessions revoked.');await refresh();}catch(e){setError(e.message);}finally{setBusy(false);}}
+ function openEmail(user){setEmailUser(user);setEditName(user.display_name||user.username);setLoginEmail(user.login_email||'');setEmailOwnerPassword('');setError('');emailDialog.current?.showModal();}
+ async function saveEmail(e){e.preventDefault();if(busy||!emailUser)return;setBusy(true);setError('');try{const result=await accountAPI('set-login-email',{id:emailUser.id,email:loginEmail.trim(),displayName:editName.trim(),password:emailOwnerPassword});setEmailOwnerPassword('');if(result.reauthenticationRequired){window.location.reload();return;}emailDialog.current?.close();setMessage('User profile updated. Affected sessions revoked.');await refresh();}catch(e){setError(e.message);}finally{setBusy(false);}}
  async function remove(user){
   if(busy)return;
   if(!window.confirm('Remove '+user.username+' from ABACUS? This disables their login and all credit union assignments. Reconciliation and audit history will be retained.'))return;
@@ -94,33 +96,35 @@ export default function UserManagement(){
   </button>
  </div>
  {!creditUnions.length&&<p role="status">Add an active credit union in Credit Union Management before creating users.</p>}
- <div className="table-scroll"><table><thead><tr><th>USERNAME</th><th>REGISTERED EMAIL</th><th>PLATFORM ROLE</th><th>ASSIGNED CREDIT UNIONS</th><th>STATUS</th><th>ACTION</th></tr></thead>
- <tbody>{users.map(u=><tr key={u.id}><td>{u.username}</td><td>{u.login_email||'Not registered'}</td><td>{u.role}</td>
+ <label>Show users <select value={scope} onChange={e=>setScope(e.target.value)}><option value="all">All users</option><option value="unassigned">No credit union assignment</option>{creditUnions.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select></label>
+ <div className="table-scroll"><table><thead><tr><th>USER</th><th>EMAIL / SIGN-IN</th><th>PLATFORM ROLE</th><th>ASSIGNED CREDIT UNIONS</th><th>STATUS</th><th>ACTIONS</th></tr></thead>
+ <tbody>{users.filter(u=>scope==='all'||scope==='unassigned'&&u.role!=='admin'&&!u.credit_unions?.length||u.credit_unions?.some(c=>c.id===scope)).map(u=><tr key={u.id}><td>{u.display_name||u.username}</td><td>{u.login_email||u.username}<small style={{display:'block'}}>{u.email_only?'Email code':u.role==='admin'?'Administrator · password':u.login_email?'Email code when enabled':'Password · email not enrolled'}</small></td><td>{u.role}</td>
  <td>{u.credit_unions?.length?u.credit_unions.map(c=>c.name+' ('+c.role+')').join(', '):<strong>Not assigned — administrator setup required</strong>}</td>
  <td>{u.active?'Active':'Disabled'}</td><td><div className="user-row-actions">
  <UserAction icon="institution" label="Edit institution access" disabled={busy||!u.active||!creditUnions.length||(currentUserId!=null&&String(u.id)===currentUserId)} tooltip={currentUserId!=null&&String(u.id)===currentUserId?'Another authorized institution admin must change your access':'Edit institution access'} onClick={()=>editAccess(u)}/>
- {owner&&u.active&&<UserAction icon="email" label="Manage registered email" disabled={busy} onClick={()=>openEmail(u)}/>}
- {owner&&String(u.id)!==currentUserId&&!u.isPlatformOwner&&<UserAction icon="shield" label="Change platform role" disabled={busy||!u.active} onClick={()=>openPlatformRole(u)}/>}
+ {owner&&u.active&&<UserAction icon="edit" label="Edit user profile" disabled={busy} onClick={()=>openEmail(u)}/>}
+ {owner&&String(u.id)!==currentUserId&&!u.isPlatformOwner&&!u.email_only&&<UserAction icon="shield" label="Change platform role" disabled={busy||!u.active} onClick={()=>openPlatformRole(u)}/>}
  <UserAction icon={u.active?'disable':'enable'} label={u.active?'Disable user':'Enable user'} disabled={busy} onClick={()=>change(u)}/>
  <UserAction icon="delete" label={'Delete user '+u.username} tooltip={u.role==='admin'?'Administrators must be deactivated or transferred before removal':'Delete user'} disabled={busy||u.role==='admin'} onClick={()=>remove(u)}/>
  </div></td></tr>)}</tbody></table></div>
- <dialog ref={emailDialog} className="tenant-add-dialog"><h2>Manage registered email</h2><form className="tenant-add-form" onSubmit={saveEmail}><p>{emailUser?.username}</p><label>Email address (blank removes registration)<input type="email" value={loginEmail} onChange={e=>setLoginEmail(e.target.value)}/></label><label>Confirm platform owner password<input type="password" required autoComplete="current-password" value={emailOwnerPassword} onChange={e=>setEmailOwnerPassword(e.target.value)}/></label><p>Confirm the mailbox belongs to this user before saving. Platform owners and administrators still require password authentication; registering an email does not enable email-only login for these accounts. Saving revokes affected sessions, including your own if editing your account.</p>{error&&<p role="alert">{error}</p>}<button type="button" disabled={busy} onClick={()=>{setEmailOwnerPassword('');emailDialog.current?.close();}}>Cancel</button><button type="submit" disabled={busy||!emailOwnerPassword}>Save email</button></form></dialog>
+ <dialog ref={emailDialog} className="tenant-add-dialog"><h2>Edit User</h2><form className="tenant-add-form" onSubmit={saveEmail}><label>User Name<input required maxLength={150} value={editName} onChange={e=>setEditName(e.target.value)}/></label><label>User Email<input type="email" required={emailUser?.email_only} value={loginEmail} onChange={e=>setLoginEmail(e.target.value)}/></label><label>Confirm platform owner password<input type="password" required autoComplete="current-password" value={emailOwnerPassword} onChange={e=>setEmailOwnerPassword(e.target.value)}/></label><p>Confirm the mailbox belongs to this user before saving. Platform owners and administrators still require password authentication; registering an email does not enable email-only login for these accounts. Saving revokes affected sessions, including your own if editing your account.</p>{error&&<p role="alert">{error}</p>}<button type="button" disabled={busy} onClick={()=>{setEmailOwnerPassword('');emailDialog.current?.close();}}>Cancel</button><button type="submit" disabled={busy||!emailOwnerPassword}>Save user</button></form></dialog>
  <dialog ref={addDialog} className="tenant-add-dialog" aria-labelledby="add-user-title" onCancel={e=>{if(busy)e.preventDefault();}}>
-  <div className="dialog-head"><h2 id="add-user-title">Add User</h2><button type="button" aria-label="Close add user dialog" disabled={busy} onClick={()=>addDialog.current?.close()}>✕</button></div>
+  <div className="dialog-head"><h2 id="add-user-title">Add User</h2><button type="button" aria-label="Close add user dialog" disabled={busy} onClick={()=>{setOwnerConfirm('');setPassword('');addDialog.current?.close();}}>✕</button></div>
   <form className="tenant-add-form" onSubmit={add}>
-   <label htmlFor="new-user-username">Username</label>
-   <input id="new-user-username" autoFocus required minLength={3} maxLength={100} autoComplete="off" value={username} onChange={e=>setUsername(e.target.value)} placeholder="Email or username"/>
-   <label htmlFor="new-user-password">Temporary Password (12+ characters)</label>
+   <label htmlFor="new-user-username">User Email</label>
+   <input id="new-user-username" type="email" autoFocus required minLength={3} maxLength={100} autoComplete="off" value={username} onChange={e=>setUsername(e.target.value)} placeholder="user@creditunion.org"/>
+   <label>User Name<input required maxLength={150} value={displayName} onChange={e=>setDisplayName(e.target.value)} placeholder="First and last name"/></label>
+   {emailReady?<><label>Confirm platform owner password<input type="password" required autoComplete="current-password" value={ownerConfirm} onChange={e=>setOwnerConfirm(e.target.value)}/></label><p>The user signs in using an email code. No temporary password is issued. Confirm the mailbox belongs to this user before creating the account.</p></>:<><p role="status">Email enrollment is not configured. A temporary password is required until email sign-in is available.</p><label htmlFor="new-user-password">Temporary Password (12+ characters)</label>
    <div className="user-password-row"><input id="new-user-password" type={showPassword?'text':'password'} required minLength={12} maxLength={256} value={password} onChange={e=>setPassword(e.target.value)} autoComplete="new-password"/>
     <button type="button" aria-label={showPassword?'Hide password':'Show password'} aria-pressed={showPassword} onClick={()=>setShowPassword(v=>!v)}>{showPassword?'Hide':'Show'}</button>
-   </div>
+   </div></>}
    <label htmlFor="new-user-credit-union">Credit Union</label>
    <select id="new-user-credit-union" required value={creditUnionId} onChange={e=>setCreditUnionId(e.target.value)}><option value="">Select credit union</option>{creditUnions.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select>
    <label htmlFor="new-user-institution-role">Institution Role</label>
    <select id="new-user-institution-role" value={institutionRole} onChange={e=>setInstitutionRole(e.target.value)}><option value="reconciler">Reconciler</option><option value="reviewer">Reviewer</option><option value="admin">Credit union admin</option></select>
-   <p className="user-dialog-note">The user will be assigned to the selected credit union. Their password is not displayed in the user list.</p>
+   <p className="user-dialog-note">The user will be assigned to the selected credit union. No password is displayed in the user list.</p>
    {error&&<p role="alert" className="error">{error}</p>}
-   <div className="tenant-add-actions"><button type="button" disabled={busy} onClick={()=>addDialog.current?.close()}>Cancel</button><button className="primary" type="submit" disabled={busy||!creditUnions.length||!creditUnionId||!username.trim()||password.length<12}>{busy?'Creating…':'Create User'}</button></div>
+   <div className="tenant-add-actions"><button type="button" disabled={busy} onClick={()=>{setOwnerConfirm('');setPassword('');addDialog.current?.close();}}>Cancel</button><button className="primary" type="submit" disabled={busy||!creditUnions.length||!creditUnionId||!username.trim()||!displayName.trim()||(emailReady?ownerConfirm.length<12:password.length<12)}>{busy?'Creating…':'Create User'}</button></div>
   </form>
  </dialog>
  <dialog ref={accessDialog} className="tenant-add-dialog" aria-labelledby="edit-access-title" onCancel={e=>{if(busy)e.preventDefault();}}>
